@@ -37,5 +37,9 @@ public class Transaction
     // Recurring / Fixed Monthly Replication
     public string? RecurrenceGroupId { get; set; }
 
+    // Account-to-Account Transfer Pair
+    public string? TransferGroupId { get; set; }
+    public int? TransferCounterpartAccountId { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

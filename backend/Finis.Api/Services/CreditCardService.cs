@@ -42,7 +42,7 @@ public class CreditCardService : ICreditCardService
         var allCardPurchases = await _context.Transactions
             .AsNoTracking()
             .Where(t => t.UserId == userId && t.CreditCardId != null && !t.IsInvoicePayment && t.PaymentMethod == PaymentMethod.CartaoCredito)
-            .Select(t => new { CardId = t.CreditCardId!.Value, t.Amount, t.InvoiceYear, t.InvoiceMonth })
+            .Select(t => new { CardId = t.CreditCardId!.Value, t.Amount, t.Type, t.InvoiceYear, t.InvoiceMonth })
             .ToListAsync();
 
         var now = DateTime.Today;
@@ -60,15 +60,18 @@ public class CreditCardService : ICreditCardService
                 int invYear = purchase.InvoiceYear ?? currentInvYear;
                 int invMonth = purchase.InvoiceMonth ?? currentInvMonth;
 
+                // Estornos e créditos de entrada diminuem o saldo da fatura
+                decimal signedAmount = (purchase.Type == TransactionType.Entrada) ? -Math.Abs(purchase.Amount) : Math.Abs(purchase.Amount);
+
                 bool isPaid = paidSet.Contains((card.Id, invYear, invMonth));
                 if (!isPaid)
                 {
-                    totalUsed += purchase.Amount;
+                    totalUsed += signedAmount;
                 }
 
                 if (invYear == currentInvYear && invMonth == currentInvMonth)
                 {
-                    currentInvoiceTotal += purchase.Amount;
+                    currentInvoiceTotal += signedAmount;
                 }
             }
 
@@ -84,9 +87,9 @@ public class CreditCardService : ICreditCardService
                 AccountId = card.AccountId,
                 AccountName = card.Account?.Name,
                 IsActive = card.IsActive,
-                TotalUsedLimit = totalUsed,
-                AvailableLimit = Math.Max(0, card.Limit - totalUsed),
-                CurrentInvoiceTotal = currentInvoiceTotal,
+                TotalUsedLimit = Math.Max(0, totalUsed),
+                AvailableLimit = Math.Max(0, card.Limit - Math.Max(0, totalUsed)),
+                CurrentInvoiceTotal = Math.Max(0, currentInvoiceTotal),
                 CreatedAt = card.CreatedAt
             });
         }
@@ -276,7 +279,7 @@ public class CreditCardService : ICreditCardService
             MonthName = MonthNamesPtBr[month],
             DueDate = dueDate,
             ClosingDate = closingDate,
-            TotalAmount = dtoList.Sum(t => t.Amount),
+            TotalAmount = Math.Max(0, dtoList.Sum(t => t.Type == TransactionType.Entrada ? -Math.Abs(t.Amount) : Math.Abs(t.Amount))),
             IsPaid = isPaid,
             Status = status,
             Transactions = dtoList
@@ -373,7 +376,8 @@ public class CreditCardService : ICreditCardService
                         t.InvoiceYear == year && t.InvoiceMonth == month)
             .ToListAsync();
 
-        decimal amount = dto.Amount ?? invoicePurchases.Sum(t => t.Amount);
+        decimal calculatedTotal = invoicePurchases.Sum(t => t.Type == TransactionType.Entrada ? -Math.Abs(t.Amount) : Math.Abs(t.Amount));
+        decimal amount = dto.Amount ?? Math.Max(0, calculatedTotal);
 
         // Get or create "Fatura de Cartão" category
         var category = await _context.Categories.FirstOrDefaultAsync(c =>
@@ -399,9 +403,19 @@ public class CreditCardService : ICreditCardService
         int dueDay = Math.Min(card.DueDay, daysInDueMonth);
         DateTime defaultDueDate = new DateTime(year, month, dueDay);
 
+        int? targetAccountId = dto.AccountId ?? card.AccountId;
+        if (!targetAccountId.HasValue)
+        {
+            targetAccountId = await _context.Accounts
+                .Where(a => a.UserId == userId && a.IsActive)
+                .Select(a => (int?)a.Id)
+                .FirstOrDefaultAsync();
+        }
+
         var paymentTransaction = new Transaction
         {
             UserId = userId,
+            AccountId = targetAccountId,
             Date = dto.PaymentDate ?? defaultDueDate,
             Type = TransactionType.SaidaFixa,
             Amount = amount,

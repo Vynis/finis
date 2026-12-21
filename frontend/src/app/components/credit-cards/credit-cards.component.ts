@@ -42,8 +42,12 @@ export class CreditCardsComponent implements OnInit, OnDestroy {
   payMethod: PaymentMethod = PaymentMethod.Pix;
   payDate: string = new Date().toISOString().substring(0, 10);
   payAmount: number | null = null;
+  payAccountId: number | null = null;
   paying = false;
   payError = '';
+
+  // Nubank Import Modal
+  isNubankModalOpen = false;
 
   // Preset Colors
   paletteColors = [
@@ -272,6 +276,7 @@ export class CreditCardsComponent implements OnInit, OnDestroy {
     this.payMethod = PaymentMethod.Pix;
     this.payDate = invoice.dueDate.substring(0, 10);
     this.payAmount = invoice.totalAmount;
+    this.payAccountId = this.selectedCard?.accountId || (this.accounts.length > 0 ? this.accounts[0].id : null);
     this.payError = '';
     this.paying = false;
     this.isPayModalOpen = true;
@@ -300,7 +305,8 @@ export class CreditCardsComponent implements OnInit, OnDestroy {
       {
         paymentMethod: Number(this.payMethod),
         paymentDate: new Date(this.payDate + 'T12:00:00Z').toISOString(),
-        amount: Number(this.payAmount)
+        amount: Number(this.payAmount),
+        accountId: this.payAccountId ? Number(this.payAccountId) : undefined
       }
     ).subscribe({
       next: () => {
@@ -328,5 +334,20 @@ export class CreditCardsComponent implements OnInit, OnDestroy {
     if (confirm(`Deseja realmente excluir o lançamento "${t.description}" de R$ ${Number(t.amount).toFixed(2)} desta fatura?`)) {
       this.api.deleteTransaction(t.id).subscribe();
     }
+  }
+
+  openNubankImportModal(card?: CreditCard | null): void {
+    if (card) {
+      this.selectedCard = card;
+    }
+    this.isNubankModalOpen = true;
+  }
+
+  closeNubankImportModal(): void {
+    this.isNubankModalOpen = false;
+  }
+
+  onNubankImported(): void {
+    this.loadCards();
   }
 }

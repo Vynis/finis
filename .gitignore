@@ -159,7 +159,10 @@ $RECYCLE.BIN/
 # ------------------------------------------------------------------------------
 # 8. Dumps e Backups de Banco de Dados Local
 # ------------------------------------------------------------------------------
+backups/
 *.bak
 *.backup
 *.dump
 *.sql.bak
+*.sql
+!backend/Finis.Api/mysql_schema.sql

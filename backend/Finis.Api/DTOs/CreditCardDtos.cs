@@ -71,4 +71,5 @@ public class PayInvoiceRequestDto
     public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.Pix;
     public DateTime? PaymentDate { get; set; }
     public decimal? Amount { get; set; }
+    public int? AccountId { get; set; }
 }

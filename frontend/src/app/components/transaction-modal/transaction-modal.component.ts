@@ -1,7 +1,7 @@
 import { Component, EventEmitter, Input, OnDestroy, OnInit, Output } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { FinisApiService } from '../../services/finis-api.service';
-import { Account, Category, CreditCard, PaymentMethod, Transaction, TransactionCreateUpdate, TransactionStatus, TransactionType } from '../../models/models';
+import { Account, AccountTransferRequest, Category, CreditCard, PaymentMethod, Transaction, TransactionCreateUpdate, TransactionStatus, TransactionType } from '../../models/models';
 
 @Component({
   selector: 'app-transaction-modal',
@@ -24,11 +24,14 @@ export class TransactionModalComponent implements OnInit, OnDestroy {
 
   // Form Model
   type: TransactionType = TransactionType.Diario;
+  isTransferMode: boolean = false;
   date: string = new Date().toISOString().substring(0, 10);
   amount: number | null = null;
   description: string = '';
   categoryId: number | null = null;
   accountId: number | null = null;
+  sourceAccountId: number | null = null;
+  destinationAccountId: number | null = null;
   paymentMethod: PaymentMethod = PaymentMethod.Pix;
   status: TransactionStatus = TransactionStatus.Realizado;
   notes: string = '';
@@ -78,8 +81,22 @@ export class TransactionModalComponent implements OnInit, OnDestroy {
             ? activeContextId
             : accs[0].id;
         }
+        this.ensureDefaultTransferAccounts();
       }
     });
+  }
+
+  private ensureDefaultTransferAccounts(): void {
+    if (this.accounts.length < 2) return;
+    const activeContextId = this.api.getSelectedAccountId();
+    if (!this.sourceAccountId || !this.accounts.some(a => a.id === this.sourceAccountId)) {
+      this.sourceAccountId = (activeContextId && this.accounts.some(a => a.id === activeContextId))
+        ? activeContextId
+        : this.accounts[0].id;
+    }
+    if (!this.destinationAccountId || this.destinationAccountId === this.sourceAccountId || !this.accounts.some(a => a.id === this.destinationAccountId)) {
+      this.destinationAccountId = this.accounts.find(a => a.id !== this.sourceAccountId)?.id ?? null;
+    }
   }
 
   ngOnDestroy(): void {
@@ -107,7 +124,7 @@ export class TransactionModalComponent implements OnInit, OnDestroy {
   }
 
   // Open / Reset form
-  resetForm(presetDate?: string, editData?: Transaction | null): void {
+  resetForm(presetDate?: string, editData?: Transaction | null, options?: { isTransfer?: boolean; sourceAccountId?: number | null }): void {
     this.errorMessage = '';
     this.loading = false;
     this.loadCategories();
@@ -115,6 +132,7 @@ export class TransactionModalComponent implements OnInit, OnDestroy {
     this.loadAccounts();
 
     if (editData) {
+      this.isTransferMode = !!(editData.isTransfer || editData.transferGroupId);
       this.type = editData.type;
       this.date = editData.date.substring(0, 10);
       this.amount = editData.amount;
@@ -130,8 +148,20 @@ export class TransactionModalComponent implements OnInit, OnDestroy {
       this.recurrenceMonths = 12;
       this.numberInstallments = true;
       this.amountMode = 'per_installment';
+
+      if (this.isTransferMode) {
+        if (editData.type === TransactionType.Entrada) {
+          this.destinationAccountId = editData.accountId || null;
+          this.sourceAccountId = editData.transferCounterpartAccountId || null;
+        } else {
+          this.sourceAccountId = editData.accountId || null;
+          this.destinationAccountId = editData.transferCounterpartAccountId || null;
+        }
+        this.ensureDefaultTransferAccounts();
+      }
     } else {
       const activeContextId = this.api.getSelectedAccountId();
+      this.isTransferMode = !!options?.isTransfer;
       this.type = TransactionType.Diario;
       this.date = presetDate ? presetDate.substring(0, 10) : new Date().toISOString().substring(0, 10);
       this.amount = null;
@@ -140,7 +170,7 @@ export class TransactionModalComponent implements OnInit, OnDestroy {
       this.accountId = (activeContextId && this.accounts.some(a => a.id === activeContextId))
         ? activeContextId
         : (this.accounts.length > 0 ? this.accounts[0].id : null);
-      this.paymentMethod = PaymentMethod.Pix;
+      this.paymentMethod = this.isTransferMode ? PaymentMethod.Transferencia : PaymentMethod.Pix;
       this.status = TransactionStatus.Realizado;
       this.notes = '';
       this.creditCardId = this.creditCards.length > 0 ? this.creditCards[0].id : null;
@@ -149,14 +179,56 @@ export class TransactionModalComponent implements OnInit, OnDestroy {
       this.recurrenceMonths = 12;
       this.numberInstallments = true;
       this.amountMode = 'per_installment';
+
+      if (options?.sourceAccountId && this.accounts.some(a => a.id === options.sourceAccountId)) {
+        this.sourceAccountId = options.sourceAccountId;
+      } else {
+        this.sourceAccountId = this.accountId;
+      }
+      this.destinationAccountId = this.accounts.find(a => a.id !== this.sourceAccountId)?.id ?? null;
     }
 
     this.filterCategories();
   }
 
   onTypeChange(newType: TransactionType): void {
+    if (this.transactionToEdit && (this.transactionToEdit.isTransfer || this.transactionToEdit.transferGroupId)) {
+      return;
+    }
+    this.isTransferMode = false;
     this.type = newType;
     this.filterCategories();
+  }
+
+  selectTransferMode(): void {
+    if (this.accounts.length < 2) return;
+    if (this.transactionToEdit && !(this.transactionToEdit.isTransfer || this.transactionToEdit.transferGroupId)) {
+      return;
+    }
+    this.isTransferMode = true;
+    this.errorMessage = '';
+    if (Number(this.paymentMethod) === PaymentMethod.CartaoCredito ||
+        Number(this.paymentMethod) === PaymentMethod.CartaoDebito ||
+        Number(this.paymentMethod) === PaymentMethod.Boleto) {
+      this.paymentMethod = PaymentMethod.Transferencia;
+    }
+    this.ensureDefaultTransferAccounts();
+  }
+
+  swapTransferAccounts(): void {
+    const tmp = this.sourceAccountId;
+    this.sourceAccountId = this.destinationAccountId;
+    this.destinationAccountId = tmp;
+  }
+
+  onTransferAccountChange(changed: 'source' | 'dest'): void {
+    if (this.sourceAccountId && this.destinationAccountId && this.sourceAccountId === this.destinationAccountId) {
+      if (changed === 'source') {
+        this.destinationAccountId = this.accounts.find(a => a.id !== this.sourceAccountId)?.id ?? null;
+      } else {
+        this.sourceAccountId = this.accounts.find(a => a.id !== this.destinationAccountId)?.id ?? null;
+      }
+    }
   }
 
   filterCategories(): void {
@@ -221,6 +293,56 @@ export class TransactionModalComponent implements OnInit, OnDestroy {
   }
 
   onSubmit(): void {
+    if (this.loading) return;
+
+    if (this.isTransferMode) {
+      if (!this.amount || this.amount <= 0 || !this.date) {
+        this.errorMessage = 'Por favor, informe um valor válido e a data da transferência.';
+        return;
+      }
+
+      if (!this.sourceAccountId || !this.destinationAccountId) {
+        this.errorMessage = 'Por favor, selecione a conta de origem e a conta de destino.';
+        return;
+      }
+
+      if (this.sourceAccountId === this.destinationAccountId) {
+        this.errorMessage = 'A conta de origem e a conta de destino devem ser diferentes.';
+        return;
+      }
+
+      this.loading = true;
+      this.errorMessage = '';
+
+      const transferPayload: AccountTransferRequest = {
+        sourceAccountId: Number(this.sourceAccountId),
+        destinationAccountId: Number(this.destinationAccountId),
+        amount: Number(this.amount),
+        date: new Date(this.date + 'T12:00:00Z').toISOString(),
+        description: this.description ? this.description.trim() : undefined,
+        paymentMethod: Number(this.paymentMethod),
+        status: Number(this.status),
+        notes: this.notes ? this.notes.trim() : undefined
+      };
+
+      const req$ = this.transactionToEdit?.transferGroupId
+        ? this.api.updateTransfer(this.transactionToEdit.transferGroupId, transferPayload)
+        : this.api.createTransfer(transferPayload);
+
+      req$.subscribe({
+        next: () => {
+          this.loading = false;
+          this.saved.emit();
+          this.closeModal();
+        },
+        error: err => {
+          this.loading = false;
+          this.errorMessage = err.error?.message || 'Erro ao salvar transferência.';
+        }
+      });
+      return;
+    }
+
     if (!this.description || !this.amount || this.amount <= 0 || !this.date) {
       this.errorMessage = 'Por favor, informe uma descrição, valor válido e data.';
       return;

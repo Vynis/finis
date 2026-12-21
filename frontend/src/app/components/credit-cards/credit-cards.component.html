@@ -10,6 +10,10 @@
       </p>
     </div>
     <div class="d-flex gap-2">
+      <button class="btn btn-outline-dark rounded-pill px-3 shadow-sm fw-semibold d-flex align-items-center gap-2" (click)="openNubankImportModal(selectedCard)">
+        <i class="bi bi-filetype-csv fs-5" style="color: #8A05BE;"></i>
+        <span>Importar Fatura CSV</span>
+      </button>
       <button class="btn btn-primary rounded-pill px-4 shadow-sm fw-semibold" (click)="openNewCardModal()">
         <i class="bi bi-plus-lg me-1"></i> Novo Cartão
       </button>
@@ -197,9 +201,15 @@
         </div>
 
         <!-- Transactions Table for this Invoice -->
-        <h6 class="fw-bold text-dark mb-2">
-          <i class="bi bi-receipt me-1"></i> Lançamentos desta Fatura ({{ selectedInvoice.transactions.length }})
-        </h6>
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h6 class="fw-bold text-dark mb-0">
+            <i class="bi bi-receipt me-1"></i> Lançamentos desta Fatura ({{ selectedInvoice.transactions.length }})
+          </h6>
+          <button class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold d-flex align-items-center gap-1" (click)="openNubankImportModal(selectedCard)">
+            <i class="bi bi-filetype-csv text-purple" style="color: #8A05BE;"></i>
+            <span>Importar CSV do Nubank</span>
+          </button>
+        </div>
 
         <div class="table-responsive">
           <table class="table table-hover align-middle mb-0">
@@ -221,7 +231,12 @@
               </tr>
               <tr *ngFor="let t of selectedInvoice.transactions">
                 <td class="mono-num small">{{ t.date | date:'dd/MM/yyyy' }}</td>
-                <td class="fw-semibold text-dark">{{ t.description }}</td>
+                <td class="fw-semibold text-dark">
+                  {{ t.description }}
+                  <span *ngIf="t.type === 1" class="badge bg-success-subtle text-success small ms-1" style="font-size: 0.72rem;">
+                    <i class="bi bi-arrow-down-left me-0.5"></i> Estorno / Crédito
+                  </span>
+                </td>
                 <td>
                   <span class="badge rounded-pill text-white px-2 py-1 small" [style.background-color]="t.categoryColor">
                     {{ t.categoryName }}
@@ -232,8 +247,8 @@
                     {{ t.installmentNumber && t.totalInstallments ? (t.installmentNumber + '/' + t.totalInstallments) : 'À vista' }}
                   </span>
                 </td>
-                <td class="mono-num fw-bold text-end text-danger">
-                  - R$ {{ t.amount | number:'1.2-2' }}
+                <td class="mono-num fw-bold text-end" [ngClass]="t.type === 1 ? 'text-success' : 'text-danger'">
+                  {{ t.type === 1 ? '+ R$ ' : '- R$ ' }}{{ t.amount | number:'1.2-2' }}
                 </td>
                 <td class="text-center">
                   <div class="d-flex align-items-center justify-content-center gap-1">
@@ -300,8 +315,8 @@
             <div class="col-6">
               <label class="form-label small fw-semibold text-secondary">Limite Total (R$)</label>
               <input
-                type="number"
-                step="0.01"
+                type="text"
+                appCurrencyMask
                 class="form-control mono-num"
                 [(ngModel)]="formLimit"
                 name="formLimit"
@@ -400,11 +415,12 @@
           <div class="mb-3">
             <label class="form-label small fw-semibold text-secondary">Valor a Pagar (R$)</label>
             <input
-              type="number"
-              step="0.01"
+              type="text"
+              appCurrencyMask
               class="form-control form-control-lg mono-num fw-bold text-danger"
               [(ngModel)]="payAmount"
               name="payAmount"
+              placeholder="0,00"
               required
             />
           </div>
@@ -426,6 +442,17 @@
             </div>
           </div>
 
+          <!-- Conta / Carteira de onde sai o pagamento -->
+          <div class="mb-3" *ngIf="accounts.length > 0">
+            <label class="form-label small fw-semibold text-secondary">Debitar de qual Conta / Carteira?</label>
+            <select class="form-select" [(ngModel)]="payAccountId" name="payAccountId">
+              <option *ngFor="let acc of accounts" [ngValue]="acc.id">
+                {{ acc.name }} ({{ acc.typeName }})
+              </option>
+            </select>
+            <span class="text-muted" style="font-size: 0.72rem;">O valor pago sairá do saldo desta conta no Termômetro.</span>
+          </div>
+
           <div class="d-flex justify-content-end gap-2 border-top pt-3">
             <button type="button" class="btn btn-light rounded-pill px-4" (click)="closePayModal()" [disabled]="paying">
               Cancelar
@@ -440,3 +467,11 @@
     </div>
   </div>
 </div>
+
+<!-- Nubank CSV Import Modal -->
+<app-nubank-import-modal
+  [isOpen]="isNubankModalOpen"
+  [preselectedCardId]="selectedCard?.id || null"
+  (close)="closeNubankImportModal()"
+  (imported)="onNubankImported()"
+></app-nubank-import-modal>

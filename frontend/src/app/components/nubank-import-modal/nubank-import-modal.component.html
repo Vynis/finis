@@ -1,0 +1,496 @@
+<div class="modal fade show d-block" tabindex="-1" *ngIf="isOpen" style="background-color: rgba(15, 23, 42, 0.7); backdrop-filter: blur(4px); overflow-y: auto;">
+  <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable" style="max-height: calc(100vh - 2rem);">
+    <div class="modal-content card-finis border-0 shadow-lg overflow-hidden d-flex flex-column" style="max-height: calc(100vh - 2rem);">
+      
+      <!-- Modal Header -->
+      <div class="modal-header border-bottom py-3 px-4 flex-shrink-0" style="background: linear-gradient(135deg, #8A05BE 0%, #530080 100%);">
+        <div class="d-flex align-items-center gap-2">
+          <div class="rounded-circle bg-white text-dark d-flex align-items-center justify-content-center p-2 shadow-sm" style="width: 36px; height: 36px;">
+            <i class="bi bi-file-earmark-spreadsheet-fill text-purple" style="color: #8A05BE; font-size: 1.1rem;"></i>
+          </div>
+          <div>
+            <h5 class="modal-title fw-bold text-white mb-0 d-flex align-items-center gap-2">
+              <span>Importar & Conciliar Fatura Nubank (CSV)</span>
+              <span class="badge bg-white text-dark small" style="font-size: 0.7rem;">Prévia Inteligente</span>
+            </h5>
+            <small class="text-white-50">Confira e concilie lançamentos antes de salvar no sistema</small>
+          </div>
+        </div>
+        <button type="button" class="btn-close btn-close-white" (click)="closeModal()" aria-label="Close"></button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="modal-body p-3 p-md-4 overflow-y-auto">
+
+        <!-- Error Alert -->
+        <div *ngIf="errorMessage" class="alert alert-danger py-2 px-3 small d-flex align-items-center gap-2 mb-3">
+          <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+          <span>{{ errorMessage }}</span>
+        </div>
+
+        <!-- ==================== STEP 1: UPLOAD & SETUP ==================== -->
+        <div *ngIf="step === 'upload'">
+          <div class="row g-4">
+            
+            <!-- Left Column: Settings -->
+            <div class="col-12 col-lg-5">
+              <div class="card bg-light border-0 p-3 rounded-3 h-100">
+                <h6 class="fw-bold text-dark mb-3 d-flex align-items-center gap-2">
+                  <i class="bi bi-gear-fill text-primary"></i> 1. Configurações da Importação
+                </h6>
+
+                <!-- Credit Card Selection -->
+                <div class="mb-3">
+                  <label class="form-label small fw-semibold text-muted text-uppercase">Cartão de Crédito de Destino:</label>
+                  <select class="form-select border-secondary-subtle" [(ngModel)]="selectedCardId">
+                    <option *ngFor="let card of creditCards" [value]="card.id">
+                      {{ card.name }} ({{ card.brand }}) • Fecha dia {{ card.closingDay }} / Vence dia {{ card.dueDay }}
+                    </option>
+                  </select>
+                  <div class="form-text small">
+                    As datas de fechamento e vencimento definirão a qual fatura cada compra pertence.
+                  </div>
+                </div>
+
+                <!-- Account Selection (Optional) -->
+                <div class="mb-3" *ngIf="accounts.length > 1">
+                  <label class="form-label small fw-semibold text-muted text-uppercase">Conta Vinculada:</label>
+                  <select class="form-select border-secondary-subtle" [(ngModel)]="selectedAccountId">
+                    <option [ngValue]="null">Padrão do Cartão / Conta Principal</option>
+                    <option *ngFor="let acc of accounts" [value]="acc.id">
+                      {{ acc.name }} ({{ acc.typeName }})
+                    </option>
+                  </select>
+                </div>
+
+                <!-- Info Box -->
+                <div class="alert alert-info py-2 px-3 small mt-auto mb-0 rounded-3">
+                  <div class="fw-bold mb-1"><i class="bi bi-info-circle-fill me-1"></i> Como funciona a Prévia:</div>
+                  <ul class="mb-0 ps-3">
+                    <li>O arquivo é lido e analisado <strong>sem salvar nada</strong> de imediato.</li>
+                    <li>Lançamentos que você já fez serão identificados como <strong>Já Existentes</strong> para evitar duplicação.</li>
+                    <li>Lançamentos com status <strong>Previsto</strong> podem ser atualizados para <strong>Realizado</strong>.</li>
+                    <li>Você poderá revisar ou alterar categorias antes de aprovar.</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Column: File / Text input -->
+            <div class="col-12 col-lg-7">
+              <div class="card border p-3 rounded-3 h-100">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                  <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                    <i class="bi bi-file-earmark-arrow-up-fill text-purple" style="color: #8A05BE;"></i> 2. Arquivo do Nubank
+                  </h6>
+                  <div class="btn-group btn-group-sm" role="group">
+                    <button
+                      type="button"
+                      class="btn"
+                      [ngClass]="inputMode === 'file' ? 'btn-primary' : 'btn-outline-secondary'"
+                      (click)="inputMode = 'file'"
+                    >
+                      <i class="bi bi-filetype-csv me-1"></i> Arquivo .CSV
+                    </button>
+                    <button
+                      type="button"
+                      class="btn"
+                      [ngClass]="inputMode === 'text' ? 'btn-primary' : 'btn-outline-secondary'"
+                      (click)="inputMode = 'text'"
+                    >
+                      <i class="bi bi-clipboard me-1"></i> Colar Texto
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Mode File: Drag and drop -->
+                <div *ngIf="inputMode === 'file'">
+                  <div
+                    class="dropzone-area p-4 text-center rounded-3 border-2 border-dashed position-relative"
+                    (drop)="onFileDropped($event)"
+                    (dragover)="onDragOver($event)"
+                    style="border-color: #8A05BE; background-color: #FAF5FF; cursor: pointer;"
+                  >
+                    <input
+                      type="file"
+                      accept=".csv,text/csv"
+                      class="position-absolute top-0 start-0 w-100 h-100 opacity-0 cursor-pointer"
+                      (change)="onFileSelected($event)"
+                    />
+                    <div class="mb-2">
+                      <i class="bi bi-cloud-arrow-up text-purple" style="font-size: 2.8rem; color: #8A05BE;"></i>
+                    </div>
+                    <h6 class="fw-bold text-dark mb-1">
+                      {{ selectedFile ? selectedFile.name : 'Arraste seu arquivo CSV do Nubank aqui' }}
+                    </h6>
+                    <p class="text-muted small mb-2">
+                      {{ selectedFile ? ('Tamanho: ' + (selectedFile.size / 1024 | number:'1.1-1') + ' KB') : 'ou clique para navegar nos seus arquivos' }}
+                    </p>
+                    <span class="badge bg-secondary-subtle text-secondary small">Suporta padrão Nubank (date,title,amount)</span>
+                  </div>
+
+                  <div class="mt-3 text-muted small">
+                    <i class="bi bi-lightbulb me-1 text-warning"></i>
+                    <strong>Dica:</strong> No app do Nubank, acesse <em>Fatura Atual > Resumo > Exportar para CSV</em>.
+                  </div>
+                </div>
+
+                <!-- Mode Text: Paste raw CSV -->
+                <div *ngIf="inputMode === 'text'">
+                  <label class="form-label small fw-semibold text-muted">Cole o conteúdo do CSV abaixo:</label>
+                  <textarea
+                    class="form-control font-monospace small"
+                    rows="8"
+                    placeholder="date,title,amount&#10;2026-10-26,Carlos Daniel da Costa,&quot;28,50&quot;&#10;2026-10-25,Baratao Combustiveis,&quot;141,29&quot;"
+                    [(ngModel)]="pastedCsvText"
+                  ></textarea>
+                  <div class="form-text small">
+                    Cole as linhas exatamente como constam no arquivo do Nubank com o cabeçalho.
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- ==================== STEP 2: PREVIEW & RECONCILIATION ==================== -->
+        <div *ngIf="step === 'preview' && previewData">
+          
+          <!-- Summary Cards Row -->
+          <div class="row g-2 mb-3">
+            <div class="col-6 col-md-2">
+              <div class="card p-2 text-center border-0 bg-light rounded-3">
+                <div class="small text-muted text-uppercase fw-semibold" style="font-size: 0.7rem;">Total no CSV</div>
+                <div class="fw-bold fs-5 text-dark mono-num">{{ previewData.totalRows }}</div>
+              </div>
+            </div>
+            <div class="col-6 col-md-2">
+              <div class="card p-2 text-center border-0 bg-success-subtle text-success rounded-3">
+                <div class="small text-uppercase fw-semibold" style="font-size: 0.7rem;">Novos Itens</div>
+                <div class="fw-bold fs-5 mono-num">{{ previewData.newCount }}</div>
+              </div>
+            </div>
+            <div class="col-6 col-md-2">
+              <div class="card p-2 text-center border-0 bg-warning-subtle text-warning-emphasis rounded-3">
+                <div class="small text-uppercase fw-semibold" style="font-size: 0.7rem;">Conciliar Previsto</div>
+                <div class="fw-bold fs-5 mono-num">{{ previewData.matchPrevistoCount }}</div>
+              </div>
+            </div>
+            <div class="col-6 col-md-2">
+              <div class="card p-2 text-center border-0 bg-primary-subtle text-primary rounded-3">
+                <div class="small text-uppercase fw-semibold" style="font-size: 0.7rem;">Já Existentes</div>
+                <div class="fw-bold fs-5 mono-num">{{ previewData.alreadyExistsCount }}</div>
+              </div>
+            </div>
+            <div class="col-6 col-md-2">
+              <div class="card p-2 text-center border-0 bg-secondary-subtle text-secondary rounded-3">
+                <div class="small text-uppercase fw-semibold" style="font-size: 0.7rem;">Informativos</div>
+                <div class="fw-bold fs-5 mono-num">{{ previewData.ignoredSpecialCount }}</div>
+              </div>
+            </div>
+            <div class="col-12 col-md-2">
+              <div class="card p-2 text-center border-0 rounded-3 text-white" style="background-color: #8A05BE;">
+                <div class="small text-white-50 text-uppercase fw-semibold" style="font-size: 0.7rem;">Total Selecionado</div>
+                <div class="fw-bold fs-6 mono-num">R$ {{ getSelectedTotalAmount() | number:'1.2-2' }}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Toolbar: Filters and Search -->
+          <div class="card bg-light border-0 p-2 mb-3 rounded-3">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+              
+              <!-- Filter Pills -->
+              <div class="btn-group btn-group-sm flex-wrap" role="group">
+                <button
+                  type="button"
+                  class="btn"
+                  [ngClass]="statusFilter === 'all' ? 'btn-dark' : 'btn-outline-secondary'"
+                  (click)="statusFilter = 'all'"
+                >
+                  Todos ({{ previewRows.length }})
+                </button>
+                <button
+                  type="button"
+                  class="btn"
+                  [ngClass]="statusFilter === 'new' ? 'btn-success' : 'btn-outline-success'"
+                  (click)="statusFilter = 'new'"
+                >
+                  <i class="bi bi-plus-circle me-1"></i> Novos ({{ previewData.newCount }})
+                </button>
+                <button
+                  type="button"
+                  class="btn"
+                  [ngClass]="statusFilter === 'match' ? 'btn-warning text-dark' : 'btn-outline-warning text-dark'"
+                  (click)="statusFilter = 'match'"
+                >
+                  <i class="bi bi-arrow-repeat me-1"></i> Conciliar ({{ previewData.matchPrevistoCount }})
+                </button>
+                <button
+                  type="button"
+                  class="btn"
+                  [ngClass]="statusFilter === 'exists' ? 'btn-primary' : 'btn-outline-primary'"
+                  (click)="statusFilter = 'exists'"
+                >
+                  <i class="bi bi-check2-circle me-1"></i> Já Existentes ({{ previewData.alreadyExistsCount }})
+                </button>
+                <button
+                  type="button"
+                  class="btn"
+                  [ngClass]="statusFilter === 'ignored' ? 'btn-secondary' : 'btn-outline-secondary'"
+                  (click)="statusFilter = 'ignored'"
+                >
+                  <i class="bi bi-info-circle me-1"></i> Informativos ({{ previewData.ignoredSpecialCount }})
+                </button>
+              </div>
+
+              <!-- Search input -->
+              <div class="d-flex align-items-center gap-2">
+                <div class="input-group input-group-sm" style="max-width: 250px;">
+                  <span class="input-group-text bg-white border-secondary-subtle">
+                    <i class="bi bi-search text-muted"></i>
+                  </span>
+                  <input
+                    type="text"
+                    class="form-control border-secondary-subtle"
+                    placeholder="Filtrar por nome..."
+                    [(ngModel)]="searchTerm"
+                  />
+                </div>
+
+                <!-- Bulk select / deselect -->
+                <button class="btn btn-outline-secondary btn-sm" (click)="toggleSelectAll(true)" title="Marcar visíveis">
+                  <i class="bi bi-check-all"></i> Marcar
+                </button>
+                <button class="btn btn-outline-secondary btn-sm" (click)="toggleSelectAll(false)" title="Desmarcar visíveis">
+                  <i class="bi bi-dash-circle"></i> Desmarcar
+                </button>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- Preview Table -->
+          <div class="table-responsive border rounded-3" style="max-height: 420px; overflow-y: auto;">
+            <table class="table table-hover align-middle mb-0 small">
+              <thead class="table-light sticky-top shadow-sm">
+                <tr class="text-uppercase text-muted" style="font-size: 0.72rem;">
+                  <th style="width: 40px;" class="text-center">
+                    <input
+                      type="checkbox"
+                      class="form-check-input"
+                      [checked]="isAllFilteredSelected()"
+                      (change)="toggleSelectAll($any($event.target).checked)"
+                    />
+                  </th>
+                  <th style="width: 95px;">Data</th>
+                  <th>Estabelecimento / Descrição</th>
+                  <th style="width: 80px;">Parcela</th>
+                  <th style="width: 170px;">Categoria</th>
+                  <th style="width: 110px;">Tipo</th>
+                  <th style="width: 110px;" class="text-end">Valor</th>
+                  <th style="width: 140px;" class="text-center">Status Conciliação</th>
+                  <th>Avisos / Detalhes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngIf="filteredRows.length === 0">
+                  <td colspan="9" class="text-center py-4 text-muted">
+                    Nenhum lançamento corresponde ao filtro selecionado.
+                  </td>
+                </tr>
+
+                <tr
+                  *ngFor="let r of filteredRows"
+                  [class.table-light]="!r.isSelected"
+                  [class.table-warning-subtle]="r.reconciliationStatus === 'MatchPrevisto'"
+                >
+                  <!-- Checkbox -->
+                  <td class="text-center">
+                    <input
+                      type="checkbox"
+                      class="form-check-input"
+                      [(ngModel)]="r.isSelected"
+                    />
+                  </td>
+
+                  <!-- Date -->
+                  <td class="mono-num fw-semibold text-dark">
+                    {{ r.date | date:'dd/MM/yyyy' }}
+                  </td>
+
+                  <!-- Title / Description -->
+                  <td>
+                    <div class="fw-bold text-dark">{{ r.title }}</div>
+                    <div *ngIf="r.rawTitle !== r.title" class="text-muted" style="font-size: 0.7rem;">
+                      Original: {{ r.rawTitle }}
+                    </div>
+                  </td>
+
+                  <!-- Installment -->
+                  <td>
+                    <span *ngIf="r.installmentNumber && r.totalInstallments" class="badge bg-light text-dark border">
+                      {{ r.installmentNumber }}/{{ r.totalInstallments }}
+                    </span>
+                    <span *ngIf="!r.installmentNumber" class="text-muted" style="font-size: 0.75rem;">
+                      À vista
+                    </span>
+                  </td>
+
+                  <!-- Category Dropdown -->
+                  <td>
+                    <select class="form-select form-select-sm py-0" [(ngModel)]="r.suggestedCategoryId">
+                      <option [ngValue]="null">Sem Categoria</option>
+                      <option *ngFor="let c of categories" [value]="c.id">
+                        {{ c.name }}
+                      </option>
+                    </select>
+                  </td>
+
+                  <!-- Type Dropdown -->
+                  <td>
+                    <select class="form-select form-select-sm py-0" [(ngModel)]="r.suggestedType">
+                      <option [ngValue]="TransactionType.Diario">Diário</option>
+                      <option [ngValue]="TransactionType.SaidaFixa">Saída Fixa</option>
+                      <option [ngValue]="TransactionType.Entrada">Entrada (Estorno)</option>
+                    </select>
+                  </td>
+
+                  <!-- Amount -->
+                  <td class="mono-num fw-bold text-end" [ngClass]="r.amount < 0 ? 'text-success' : 'text-danger'">
+                    {{ r.amount < 0 ? ('+ R$ ' + (-r.amount | number:'1.2-2')) : ('- R$ ' + (r.amount | number:'1.2-2')) }}
+                  </td>
+
+                  <!-- Status Badge -->
+                  <td class="text-center">
+                    <span
+                      class="badge px-2 py-1"
+                      [ngClass]="{
+                        'bg-success': r.statusBadgeColor === 'success',
+                        'bg-warning text-dark': r.statusBadgeColor === 'warning',
+                        'bg-primary': r.statusBadgeColor === 'primary',
+                        'bg-secondary': r.statusBadgeColor === 'secondary',
+                        'bg-info text-dark': r.statusBadgeColor === 'info'
+                      }"
+                    >
+                      <i class="bi me-1" [ngClass]="{
+                        'bi-shield-check': r.reconciliationStatus === 'AlreadyExists',
+                        'bi-arrow-repeat': r.reconciliationStatus === 'MatchPrevisto',
+                        'bi-plus-circle': r.reconciliationStatus === 'New',
+                        'bi-info-circle': r.reconciliationStatus === 'IgnoredSpecial'
+                      }"></i>
+                      {{ r.statusBadgeLabel }}
+                    </span>
+                    <div *ngIf="r.matchedTransactionId" class="mt-1" style="font-size: 0.7rem;">
+                      <span class="text-secondary">Item #{{ r.matchedTransactionId }}</span>
+                    </div>
+                  </td>
+
+                  <!-- Notes / Analysis / Actions -->
+                  <td>
+                    <div class="d-flex flex-column gap-1">
+                      <span [ngClass]="{
+                        'text-primary fw-semibold': r.reconciliationStatus === 'AlreadyExists',
+                        'text-warning-emphasis fw-semibold': r.reconciliationStatus === 'MatchPrevisto',
+                        'text-muted': r.reconciliationStatus === 'New' || r.reconciliationStatus === 'IgnoredSpecial'
+                      }" style="font-size: 0.75rem;">
+                        {{ r.notes }}
+                      </span>
+
+                      <!-- Action selector when item already exists in this invoice -->
+                      <div *ngIf="r.matchedTransactionId && r.reconciliationStatus === 'AlreadyExists'" class="d-flex align-items-center gap-1 mt-1">
+                        <span class="text-muted" style="font-size: 0.68rem;">Ação:</span>
+                        <select
+                          class="form-select form-select-sm py-0 border-primary-subtle"
+                          style="font-size: 0.72rem; width: auto;"
+                          [(ngModel)]="r.action"
+                          (change)="onActionChange(r)"
+                        >
+                          <option value="Skip">Ignorar (Manter o lançamento que já está na fatura)</option>
+                          <option value="Create">Lançar como novo (adicionar como outra compra)</option>
+                          <option value="UpdateExisting">Atualizar dados do existente com Nubank</option>
+                        </select>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+
+        <!-- ==================== STEP 3: SUCCESS FEEDBACK ==================== -->
+        <div *ngIf="step === 'success'" class="text-center py-5">
+          <div class="mb-3">
+            <i class="bi bi-check-circle-fill text-success" style="font-size: 4rem;"></i>
+          </div>
+          <h4 class="fw-bold text-dark mb-2">Fatura Nubank Consolidada com Sucesso!</h4>
+          <p class="text-muted mx-auto" style="max-width: 500px;">
+            {{ successMessage }}
+          </p>
+          <div class="mt-4">
+            <button class="btn btn-primary rounded-pill px-4 py-2 fw-semibold shadow-sm" (click)="closeModal()">
+              <i class="bi bi-check2 me-1"></i> Concluir & Ver Fatura Atualizada
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="modal-footer border-top py-2.5 px-4 flex-shrink-0 d-flex justify-content-between align-items-center" *ngIf="step !== 'success'">
+        
+        <div>
+          <button
+            *ngIf="step === 'preview'"
+            type="button"
+            class="btn btn-outline-secondary btn-sm rounded-pill px-3"
+            (click)="backToUpload()"
+          >
+            <i class="bi bi-arrow-left me-1"></i> Trocar Arquivo
+          </button>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn btn-light rounded-pill px-3" (click)="closeModal()">
+            Cancelar
+          </button>
+
+          <!-- Button Step 1: Generate Preview -->
+          <button
+            *ngIf="step === 'upload'"
+            type="button"
+            class="btn text-white rounded-pill px-4 fw-semibold shadow-sm"
+            style="background-color: #8A05BE;"
+            [disabled]="loadingPreview"
+            (click)="generatePreview()"
+          >
+            <span *ngIf="loadingPreview" class="spinner-border spinner-border-sm me-1" role="status"></span>
+            <i *ngIf="!loadingPreview" class="bi bi-eye me-1"></i>
+            <span>{{ loadingPreview ? 'Analisando Fatura...' : 'Gerar Prévia de Conferência' }}</span>
+          </button>
+
+          <!-- Button Step 2: Consolidate -->
+          <button
+            *ngIf="step === 'preview'"
+            type="button"
+            class="btn btn-success rounded-pill px-4 fw-semibold shadow-sm"
+            [disabled]="consolidating || getSelectedRowsCount() === 0"
+            (click)="consolidate()"
+          >
+            <span *ngIf="consolidating" class="spinner-border spinner-border-sm me-1" role="status"></span>
+            <i *ngIf="!consolidating" class="bi bi-check2-circle me-1"></i>
+            <span>
+              {{ consolidating ? 'Consolidando...' : ('Consolidar ' + getSelectedRowsCount() + ' Lançamentos') }}
+            </span>
+          </button>
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+</div>

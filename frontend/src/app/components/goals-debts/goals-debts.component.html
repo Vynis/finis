@@ -237,7 +237,7 @@
               <label class="form-label small fw-semibold text-secondary">Valor do Aporte Extra (R$)</label>
               <div class="input-group">
                 <span class="input-group-text bg-white border-end-0 fw-bold text-muted">R$</span>
-                <input type="number" class="form-control form-control-lg border-start-0 fw-bold text-dark" [(ngModel)]="simulateExtraAmount" min="50" step="100">
+                <input type="text" appCurrencyMask class="form-control form-control-lg border-start-0 mono-num fw-bold text-dark" [(ngModel)]="simulateExtraAmount" placeholder="0,00">
               </div>
 
               <div class="mt-3 pt-3 border-top d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
@@ -468,11 +468,11 @@
         <div class="row g-3 mb-3">
           <div class="col-6">
             <label class="form-label small fw-semibold text-secondary">Valor Alvo (R$)</label>
-            <input type="number" class="form-control fw-bold" [(ngModel)]="goalTargetAmount" placeholder="Ex: 10000">
+            <input type="text" appCurrencyMask class="form-control mono-num fw-bold" [(ngModel)]="goalTargetAmount" placeholder="0,00">
           </div>
           <div class="col-6">
             <label class="form-label small fw-semibold text-secondary">Já Guardado (R$)</label>
-            <input type="number" class="form-control" [(ngModel)]="goalCurrentAmount" placeholder="0.00">
+            <input type="text" appCurrencyMask class="form-control mono-num" [(ngModel)]="goalCurrentAmount" placeholder="0,00">
           </div>
         </div>
 
@@ -548,11 +548,11 @@
         <div class="row g-3 mb-3">
           <div class="col-6">
             <label class="form-label small fw-semibold text-secondary">Valor Total Inicial (R$)</label>
-            <input type="number" class="form-control" [(ngModel)]="debtTotalAmount" placeholder="Ex: 5000">
+            <input type="text" appCurrencyMask class="form-control mono-num" [(ngModel)]="debtTotalAmount" placeholder="0,00">
           </div>
           <div class="col-6">
             <label class="form-label small fw-semibold text-secondary">Saldo Devedor Atual (R$)</label>
-            <input type="number" class="form-control fw-bold text-danger" [(ngModel)]="debtRemainingAmount" placeholder="Ex: 3800">
+            <input type="text" appCurrencyMask class="form-control mono-num fw-bold text-danger" [(ngModel)]="debtRemainingAmount" placeholder="0,00">
           </div>
         </div>
 
@@ -564,7 +564,7 @@
           </div>
           <div class="col-4">
             <label class="form-label small fw-semibold text-secondary">Parcela (R$)</label>
-            <input type="number" class="form-control" [(ngModel)]="debtMonthlyPayment" placeholder="Ex: 350">
+            <input type="text" appCurrencyMask class="form-control mono-num" [(ngModel)]="debtMonthlyPayment" placeholder="0,00">
           </div>
           <div class="col-4">
             <label class="form-label small fw-semibold text-secondary">Dia Venc.</label>
@@ -610,7 +610,7 @@
         <label class="form-label small fw-semibold text-secondary">Informe o Valor (R$)</label>
         <div class="input-group">
           <span class="input-group-text bg-white border-end-0 fw-bold">R$</span>
-          <input type="number" class="form-control form-control-lg border-start-0 fw-bold" [(ngModel)]="quickActionAmount" placeholder="0.00" autofocus>
+          <input type="text" appCurrencyMask class="form-control form-control-lg border-start-0 mono-num fw-bold" [(ngModel)]="quickActionAmount" placeholder="0,00" autofocus>
         </div>
       </div>
 

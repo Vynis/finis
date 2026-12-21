@@ -5,6 +5,8 @@ import { environment } from '../../environments/environment';
 import {
   Account,
   AccountCreateUpdate,
+  AccountTransferRequest,
+  AccountTransferResponse,
   AdvisorAnalysis,
   AnnualEconomyResponse,
   Category,
@@ -19,7 +21,10 @@ import {
   MonthlyFlowResponse,
   PayInvoiceRequest,
   Transaction,
-  TransactionCreateUpdate
+  TransactionCreateUpdate,
+  NubankCsvPreviewResponse,
+  NubankConsolidateRequest,
+  NubankConsolidateResponse
 } from '../models/models';
 
 @Injectable({
@@ -134,6 +139,18 @@ export class FinisApiService {
 
   createTransaction(dto: TransactionCreateUpdate): Observable<Transaction> {
     return this.http.post<Transaction>(`${this.apiUrl}/transactions`, dto).pipe(
+      tap(() => this.notifyDataChanged())
+    );
+  }
+
+  createTransfer(dto: AccountTransferRequest): Observable<AccountTransferResponse> {
+    return this.http.post<AccountTransferResponse>(`${this.apiUrl}/transactions/transfer`, dto).pipe(
+      tap(() => this.notifyDataChanged())
+    );
+  }
+
+  updateTransfer(transferGroupId: string, dto: AccountTransferRequest): Observable<AccountTransferResponse> {
+    return this.http.put<AccountTransferResponse>(`${this.apiUrl}/transactions/transfer/${transferGroupId}`, dto).pipe(
       tap(() => this.notifyDataChanged())
     );
   }
@@ -295,5 +312,30 @@ export class FinisApiService {
     const accId = accountId ?? this.getSelectedAccountId();
     if (accId) params = params.set('accountId', accId.toString());
     return this.http.get<AdvisorAnalysis>(`${this.apiUrl}/advisor/analysis`, { params });
+  }
+
+  // --- Nubank CSV Import & Consolidation ---
+  previewNubankCsv(cardId: number, file: File, accountId?: number): Observable<NubankCsvPreviewResponse> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    formData.append('creditCardId', cardId.toString());
+    if (accountId) {
+      formData.append('accountId', accountId.toString());
+    }
+    return this.http.post<NubankCsvPreviewResponse>(`${this.apiUrl}/import/nubank/preview`, formData);
+  }
+
+  previewNubankCsvText(cardId: number, csvContent: string, accountId?: number): Observable<NubankCsvPreviewResponse> {
+    return this.http.post<NubankCsvPreviewResponse>(`${this.apiUrl}/import/nubank/preview-json`, {
+      creditCardId: cardId,
+      csvContent,
+      accountId
+    });
+  }
+
+  consolidateNubankCsv(payload: NubankConsolidateRequest): Observable<NubankConsolidateResponse> {
+    return this.http.post<NubankConsolidateResponse>(`${this.apiUrl}/import/nubank/consolidate`, payload).pipe(
+      tap(() => this.notifyDataChanged())
+    );
   }
 }

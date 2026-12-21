@@ -66,45 +66,18 @@ public class TransactionsController : BaseApiController
             query = query.Where(t => t.AccountId == accountId.Value);
         }
 
-        var list = await query
+        var accountNames = await GetAccountNamesMapAsync(userId);
+        var entities = await query
             .OrderByDescending(t => t.Date)
             .ThenByDescending(t => t.Id)
-            .Select(t => new TransactionResponseDto
-            {
-                Id = t.Id,
-                Date = t.Date,
-                Day = t.Day,
-                Month = t.Month,
-                Year = t.Year,
-                Type = t.Type,
-                Amount = t.Amount,
-                Description = t.Description,
-                CategoryId = t.CategoryId,
-                CategoryName = t.Category != null ? t.Category.Name : "Sem categoria",
-                CategoryColor = t.Category != null ? t.Category.ColorHex : "#6B7280",
-                CategoryIcon = t.Category != null ? t.Category.Icon : "tag",
-                Status = t.Status,
-                PaymentMethod = t.PaymentMethod,
-                Notes = t.Notes,
-                AccountId = t.AccountId,
-                AccountName = t.Account != null ? t.Account.Name : null,
-                AccountColor = t.Account != null ? t.Account.ColorHex : null,
-                CreditCardId = t.CreditCardId,
-                CreditCardName = t.CreditCard != null ? t.CreditCard.Name : null,
-                InstallmentNumber = t.InstallmentNumber,
-                TotalInstallments = t.TotalInstallments,
-                InvoiceMonth = t.InvoiceMonth,
-                InvoiceYear = t.InvoiceYear,
-                IsInvoicePayment = t.IsInvoicePayment,
-                RecurrenceGroupId = t.RecurrenceGroupId,
-                CreatedAt = t.CreatedAt
-            })
             .ToListAsync();
+
+        var list = entities.Select(t => MapToDto(t, accountNames)).ToList();
 
         return Ok(list);
     }
 
-    [HttpGet("{id}")]
+    [HttpGet("{id:int}")]
     public async Task<ActionResult<TransactionResponseDto>> GetById(int id)
     {
         var userId = GetUserId();
@@ -119,36 +92,8 @@ public class TransactionsController : BaseApiController
             return NotFound(new { message = "Transação não encontrada." });
         }
 
-        return Ok(new TransactionResponseDto
-        {
-            Id = t.Id,
-            Date = t.Date,
-            Day = t.Day,
-            Month = t.Month,
-            Year = t.Year,
-            Type = t.Type,
-            Amount = t.Amount,
-            Description = t.Description,
-            CategoryId = t.CategoryId,
-            CategoryName = t.Category != null ? t.Category.Name : "Sem categoria",
-            CategoryColor = t.Category != null ? t.Category.ColorHex : "#6B7280",
-            CategoryIcon = t.Category != null ? t.Category.Icon : "tag",
-            Status = t.Status,
-            PaymentMethod = t.PaymentMethod,
-            Notes = t.Notes,
-            AccountId = t.AccountId,
-            AccountName = t.Account != null ? t.Account.Name : null,
-            AccountColor = t.Account != null ? t.Account.ColorHex : null,
-            CreditCardId = t.CreditCardId,
-            CreditCardName = t.CreditCard != null ? t.CreditCard.Name : null,
-            InstallmentNumber = t.InstallmentNumber,
-            TotalInstallments = t.TotalInstallments,
-            InvoiceMonth = t.InvoiceMonth,
-            InvoiceYear = t.InvoiceYear,
-            IsInvoicePayment = t.IsInvoicePayment,
-            RecurrenceGroupId = t.RecurrenceGroupId,
-            CreatedAt = t.CreatedAt
-        });
+        var accountNames = await GetAccountNamesMapAsync(userId);
+        return Ok(MapToDto(t, accountNames));
     }
 
     [HttpPost]
@@ -457,6 +402,173 @@ public class TransactionsController : BaseApiController
         });
     }
 
+    [HttpPost("transfer")]
+    public async Task<ActionResult<AccountTransferResponseDto>> CreateTransfer([FromBody] AccountTransferCreateDto dto)
+    {
+        var userId = GetUserId();
+
+        if (dto.SourceAccountId == dto.DestinationAccountId)
+        {
+            return BadRequest(new { message = "A conta de origem e a conta de destino devem ser diferentes." });
+        }
+
+        if (dto.PaymentMethod == PaymentMethod.CartaoCredito)
+        {
+            return BadRequest(new { message = "Transferências entre contas não podem usar Cartão de Crédito." });
+        }
+
+        var accounts = await _context.Accounts
+            .Where(a => a.UserId == userId && a.IsActive && (a.Id == dto.SourceAccountId || a.Id == dto.DestinationAccountId))
+            .ToListAsync();
+
+        var sourceAccount = accounts.FirstOrDefault(a => a.Id == dto.SourceAccountId);
+        var destAccount = accounts.FirstOrDefault(a => a.Id == dto.DestinationAccountId);
+
+        if (sourceAccount == null || destAccount == null)
+        {
+            return BadRequest(new { message = "Conta de origem ou destino inválida ou inativa." });
+        }
+
+        var transferGroupId = Guid.NewGuid().ToString();
+        var customDesc = string.IsNullOrWhiteSpace(dto.Description) ? null : dto.Description.Trim();
+        var outgoingDesc = customDesc ?? $"Transferência para {destAccount.Name}";
+        var incomingDesc = customDesc ?? $"Transferência de {sourceAccount.Name}";
+
+        var outgoing = new Transaction
+        {
+            UserId = userId,
+            AccountId = sourceAccount.Id,
+            Date = dto.Date,
+            Type = TransactionType.Diario,
+            Amount = dto.Amount,
+            Description = outgoingDesc,
+            Status = dto.Status,
+            PaymentMethod = dto.PaymentMethod,
+            Notes = dto.Notes?.Trim(),
+            TransferGroupId = transferGroupId,
+            TransferCounterpartAccountId = destAccount.Id,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        var incoming = new Transaction
+        {
+            UserId = userId,
+            AccountId = destAccount.Id,
+            Date = dto.Date,
+            Type = TransactionType.Entrada,
+            Amount = dto.Amount,
+            Description = incomingDesc,
+            Status = dto.Status,
+            PaymentMethod = dto.PaymentMethod,
+            Notes = dto.Notes?.Trim(),
+            TransferGroupId = transferGroupId,
+            TransferCounterpartAccountId = sourceAccount.Id,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _context.Transactions.AddRange(outgoing, incoming);
+        await _context.SaveChangesAsync();
+
+        outgoing.Account = sourceAccount;
+        incoming.Account = destAccount;
+        var accountNames = new Dictionary<int, string>
+        {
+            [sourceAccount.Id] = sourceAccount.Name,
+            [destAccount.Id] = destAccount.Name
+        };
+
+        return Ok(new AccountTransferResponseDto
+        {
+            TransferGroupId = transferGroupId,
+            OutgoingTransaction = MapToDto(outgoing, accountNames),
+            IncomingTransaction = MapToDto(incoming, accountNames)
+        });
+    }
+
+    [HttpPut("transfer/{transferGroupId}")]
+    public async Task<ActionResult<AccountTransferResponseDto>> UpdateTransfer(string transferGroupId, [FromBody] AccountTransferCreateDto dto)
+    {
+        var userId = GetUserId();
+
+        if (dto.SourceAccountId == dto.DestinationAccountId)
+        {
+            return BadRequest(new { message = "A conta de origem e a conta de destino devem ser diferentes." });
+        }
+
+        if (dto.PaymentMethod == PaymentMethod.CartaoCredito)
+        {
+            return BadRequest(new { message = "Transferências entre contas não podem usar Cartão de Crédito." });
+        }
+
+        var pair = await _context.Transactions
+            .Where(t => t.UserId == userId && t.TransferGroupId == transferGroupId)
+            .ToListAsync();
+
+        if (pair.Count == 0)
+        {
+            return NotFound(new { message = "Transferência não encontrada." });
+        }
+
+        var accounts = await _context.Accounts
+            .Where(a => a.UserId == userId && a.IsActive && (a.Id == dto.SourceAccountId || a.Id == dto.DestinationAccountId))
+            .ToListAsync();
+
+        var sourceAccount = accounts.FirstOrDefault(a => a.Id == dto.SourceAccountId);
+        var destAccount = accounts.FirstOrDefault(a => a.Id == dto.DestinationAccountId);
+
+        if (sourceAccount == null || destAccount == null)
+        {
+            return BadRequest(new { message = "Conta de origem ou destino inválida ou inativa." });
+        }
+
+        var outgoing = pair.FirstOrDefault(t => t.Type != TransactionType.Entrada);
+        var incoming = pair.FirstOrDefault(t => t.Type == TransactionType.Entrada);
+
+        if (outgoing == null || incoming == null)
+        {
+            return BadRequest(new { message = "Par de transferência inconsistente." });
+        }
+
+        var customDesc = string.IsNullOrWhiteSpace(dto.Description) ? null : dto.Description.Trim();
+        var outgoingDesc = customDesc ?? $"Transferência para {destAccount.Name}";
+        var incomingDesc = customDesc ?? $"Transferência de {sourceAccount.Name}";
+
+        outgoing.AccountId = sourceAccount.Id;
+        outgoing.TransferCounterpartAccountId = destAccount.Id;
+        outgoing.Date = dto.Date;
+        outgoing.Amount = dto.Amount;
+        outgoing.Description = outgoingDesc;
+        outgoing.Status = dto.Status;
+        outgoing.PaymentMethod = dto.PaymentMethod;
+        outgoing.Notes = dto.Notes?.Trim();
+
+        incoming.AccountId = destAccount.Id;
+        incoming.TransferCounterpartAccountId = sourceAccount.Id;
+        incoming.Date = dto.Date;
+        incoming.Amount = dto.Amount;
+        incoming.Description = incomingDesc;
+        incoming.Status = dto.Status;
+        incoming.PaymentMethod = dto.PaymentMethod;
+        incoming.Notes = dto.Notes?.Trim();
+
+        await _context.SaveChangesAsync();
+
+        outgoing.Account = sourceAccount;
+        incoming.Account = destAccount;
+        var accountNames = new Dictionary<int, string>
+        {
+            [sourceAccount.Id] = sourceAccount.Name,
+            [destAccount.Id] = destAccount.Name
+        };
+
+        return Ok(new AccountTransferResponseDto
+        {
+            TransferGroupId = transferGroupId,
+            OutgoingTransaction = MapToDto(outgoing, accountNames),
+            IncomingTransaction = MapToDto(incoming, accountNames)
+        });
+    }
+
     [HttpPut("{id:int}")]
     public async Task<ActionResult<TransactionResponseDto>> Update(int id, [FromBody] TransactionUpdateDto dto)
     {
@@ -512,6 +624,20 @@ public class TransactionsController : BaseApiController
         transaction.CreditCardId = creditCard?.Id ?? dto.CreditCardId;
         transaction.Notes = dto.Notes?.Trim();
 
+        if (!string.IsNullOrEmpty(transaction.TransferGroupId))
+        {
+            var counterpart = await _context.Transactions.FirstOrDefaultAsync(t =>
+                t.UserId == userId && t.TransferGroupId == transaction.TransferGroupId && t.Id != transaction.Id);
+            if (counterpart != null)
+            {
+                counterpart.Date = dto.Date;
+                counterpart.Amount = dto.Amount;
+                counterpart.Status = dto.Status;
+                counterpart.PaymentMethod = dto.PaymentMethod;
+                counterpart.Notes = dto.Notes?.Trim();
+            }
+        }
+
         if (creditCard != null)
         {
             int offset = Math.Max(0, (transaction.InstallmentNumber ?? 1) - 1);
@@ -531,36 +657,8 @@ public class TransactionsController : BaseApiController
             await _context.Entry(transaction).Reference(t => t.Account).LoadAsync();
         }
 
-        return Ok(new TransactionResponseDto
-        {
-            Id = transaction.Id,
-            Date = transaction.Date,
-            Day = transaction.Day,
-            Month = transaction.Month,
-            Year = transaction.Year,
-            Type = transaction.Type,
-            Amount = transaction.Amount,
-            Description = transaction.Description,
-            CategoryId = transaction.CategoryId,
-            CategoryName = transaction.Category != null ? transaction.Category.Name : "Sem categoria",
-            CategoryColor = transaction.Category != null ? transaction.Category.ColorHex : "#6B7280",
-            CategoryIcon = transaction.Category != null ? transaction.Category.Icon : "tag",
-            Status = transaction.Status,
-            PaymentMethod = transaction.PaymentMethod,
-            Notes = transaction.Notes,
-            AccountId = transaction.AccountId,
-            AccountName = transaction.Account?.Name,
-            AccountColor = transaction.Account?.ColorHex,
-            CreditCardId = transaction.CreditCardId,
-            CreditCardName = transaction.CreditCard?.Name,
-            InstallmentNumber = transaction.InstallmentNumber,
-            TotalInstallments = transaction.TotalInstallments,
-            InvoiceMonth = transaction.InvoiceMonth,
-            InvoiceYear = transaction.InvoiceYear,
-            IsInvoicePayment = transaction.IsInvoicePayment,
-            RecurrenceGroupId = transaction.RecurrenceGroupId,
-            CreatedAt = transaction.CreatedAt
-        });
+        var accountNames = await GetAccountNamesMapAsync(userId);
+        return Ok(MapToDto(transaction, accountNames));
     }
 
     [HttpPatch("{id:int}/toggle-status")]
@@ -578,42 +676,26 @@ public class TransactionsController : BaseApiController
             return NotFound(new { message = "Transação não encontrada." });
         }
 
-        transaction.Status = (transaction.Status == TransactionStatus.Realizado)
+        var nextStatus = (transaction.Status == TransactionStatus.Realizado)
             ? TransactionStatus.Previsto
             : TransactionStatus.Realizado;
+        transaction.Status = nextStatus;
+
+        if (!string.IsNullOrEmpty(transaction.TransferGroupId))
+        {
+            var siblings = await _context.Transactions
+                .Where(t => t.UserId == userId && t.TransferGroupId == transaction.TransferGroupId && t.Id != transaction.Id)
+                .ToListAsync();
+            foreach (var sibling in siblings)
+            {
+                sibling.Status = nextStatus;
+            }
+        }
 
         await _context.SaveChangesAsync();
 
-        return Ok(new TransactionResponseDto
-        {
-            Id = transaction.Id,
-            Date = transaction.Date,
-            Day = transaction.Day,
-            Month = transaction.Month,
-            Year = transaction.Year,
-            Type = transaction.Type,
-            Amount = transaction.Amount,
-            Description = transaction.Description,
-            CategoryId = transaction.CategoryId,
-            CategoryName = transaction.Category != null ? transaction.Category.Name : "Sem categoria",
-            CategoryColor = transaction.Category != null ? transaction.Category.ColorHex : "#6B7280",
-            CategoryIcon = transaction.Category != null ? transaction.Category.Icon : "tag",
-            Status = transaction.Status,
-            PaymentMethod = transaction.PaymentMethod,
-            Notes = transaction.Notes,
-            AccountId = transaction.AccountId,
-            AccountName = transaction.Account?.Name,
-            AccountColor = transaction.Account?.ColorHex,
-            CreditCardId = transaction.CreditCardId,
-            CreditCardName = transaction.CreditCard?.Name,
-            InstallmentNumber = transaction.InstallmentNumber,
-            TotalInstallments = transaction.TotalInstallments,
-            InvoiceMonth = transaction.InvoiceMonth,
-            InvoiceYear = transaction.InvoiceYear,
-            IsInvoicePayment = transaction.IsInvoicePayment,
-            RecurrenceGroupId = transaction.RecurrenceGroupId,
-            CreatedAt = transaction.CreatedAt
-        });
+        var accountNames = await GetAccountNamesMapAsync(userId);
+        return Ok(MapToDto(transaction, accountNames));
     }
 
     [HttpDelete("{id:int}")]
@@ -625,6 +707,16 @@ public class TransactionsController : BaseApiController
         if (transaction == null)
         {
             return NotFound(new { message = "Transação não encontrada." });
+        }
+
+        if (!string.IsNullOrEmpty(transaction.TransferGroupId))
+        {
+            var transferPair = await _context.Transactions
+                .Where(t => t.UserId == userId && t.TransferGroupId == transaction.TransferGroupId)
+                .ToListAsync();
+            _context.Transactions.RemoveRange(transferPair);
+            await _context.SaveChangesAsync();
+            return NoContent();
         }
 
         if (!string.IsNullOrEmpty(transaction.RecurrenceGroupId))
@@ -653,5 +745,56 @@ public class TransactionsController : BaseApiController
         await _context.SaveChangesAsync();
 
         return NoContent();
+    }
+
+    private async Task<Dictionary<int, string>> GetAccountNamesMapAsync(int userId)
+    {
+        return await _context.Accounts
+            .AsNoTracking()
+            .Where(a => a.UserId == userId)
+            .ToDictionaryAsync(a => a.Id, a => a.Name);
+    }
+
+    private static TransactionResponseDto MapToDto(Transaction t, IReadOnlyDictionary<int, string>? accountNames = null)
+    {
+        string? counterpartName = null;
+        if (t.TransferCounterpartAccountId.HasValue && accountNames != null)
+        {
+            accountNames.TryGetValue(t.TransferCounterpartAccountId.Value, out counterpartName);
+        }
+
+        return new TransactionResponseDto
+        {
+            Id = t.Id,
+            Date = t.Date,
+            Day = t.Day,
+            Month = t.Month,
+            Year = t.Year,
+            Type = t.Type,
+            Amount = t.Amount,
+            Description = t.Description,
+            CategoryId = t.CategoryId,
+            CategoryName = t.Category != null ? t.Category.Name : "Sem categoria",
+            CategoryColor = t.Category != null ? t.Category.ColorHex : "#6B7280",
+            CategoryIcon = t.Category != null ? t.Category.Icon : "tag",
+            Status = t.Status,
+            PaymentMethod = t.PaymentMethod,
+            Notes = t.Notes,
+            AccountId = t.AccountId,
+            AccountName = t.Account?.Name,
+            AccountColor = t.Account?.ColorHex,
+            CreditCardId = t.CreditCardId,
+            CreditCardName = t.CreditCard?.Name,
+            InstallmentNumber = t.InstallmentNumber,
+            TotalInstallments = t.TotalInstallments,
+            InvoiceMonth = t.InvoiceMonth,
+            InvoiceYear = t.InvoiceYear,
+            IsInvoicePayment = t.IsInvoicePayment,
+            RecurrenceGroupId = t.RecurrenceGroupId,
+            TransferGroupId = t.TransferGroupId,
+            TransferCounterpartAccountId = t.TransferCounterpartAccountId,
+            TransferCounterpartAccountName = counterpartName,
+            CreatedAt = t.CreatedAt
+        };
     }
 }

@@ -54,13 +54,18 @@ public class TermometroEngineService : ITermometroEngineService
             }
         }
 
-        // Sum all income transactions before targetMonthStart
+        // Sum all income transactions before targetMonthStart (excluding credit card refunds which offset invoices)
         var pastIncomeQuery = _context.Transactions
-            .Where(t => t.UserId == userId && t.Date < targetMonthStart && t.Type == TransactionType.Entrada);
+            .Where(t => t.UserId == userId && t.Date < targetMonthStart && t.Type == TransactionType.Entrada &&
+                        t.PaymentMethod != PaymentMethod.CartaoCredito);
 
         if (accountId.HasValue)
         {
             pastIncomeQuery = pastIncomeQuery.Where(t => t.AccountId == accountId.Value);
+        }
+        else
+        {
+            pastIncomeQuery = pastIncomeQuery.Where(t => string.IsNullOrEmpty(t.TransferGroupId));
         }
 
         var pastIncome = await pastIncomeQuery.SumAsync(t => (decimal?)t.Amount) ?? 0;
@@ -75,6 +80,10 @@ public class TermometroEngineService : ITermometroEngineService
         if (accountId.HasValue)
         {
             pastExpensesQuery = pastExpensesQuery.Where(t => t.AccountId == accountId.Value);
+        }
+        else
+        {
+            pastExpensesQuery = pastExpensesQuery.Where(t => string.IsNullOrEmpty(t.TransferGroupId));
         }
 
         var pastExpenses = await pastExpensesQuery.SumAsync(t => (decimal?)t.Amount) ?? 0;
@@ -93,16 +102,18 @@ public class TermometroEngineService : ITermometroEngineService
         decimal monthInitialBalance = runningBalance;
         decimal runningRealBalance = monthInitialBalance;
 
-        // Fetch transactions for this month
+        // Fetch bank/account transactions for this month (exclude individual credit card purchases; card totals appear via invoice on due date)
         var transactionsQuery = _context.Transactions
             .Include(t => t.Category)
             .Include(t => t.CreditCard)
             .Include(t => t.Account)
-            .Where(t => t.UserId == userId && t.Date >= monthStart && t.Date <= monthEnd);
+            .Where(t => t.UserId == userId && t.Date >= monthStart && t.Date <= monthEnd &&
+                        (t.PaymentMethod != PaymentMethod.CartaoCredito || t.IsInvoicePayment));
 
         if (accountId.HasValue)
         {
-            transactionsQuery = transactionsQuery.Where(t => t.AccountId == accountId.Value);
+            transactionsQuery = transactionsQuery.Where(t => t.AccountId == accountId.Value ||
+                (t.AccountId == null && t.CreditCard != null && t.CreditCard.AccountId == accountId.Value));
         }
 
         var transactions = await transactionsQuery
@@ -135,17 +146,11 @@ public class TermometroEngineService : ITermometroEngineService
 
         var cardPurchasesForMonth = await cardPurchasesQuery.ToListAsync();
 
-        var paidCardInvoicesQuery = _context.Transactions
+        // If a card's invoice is paid, it must never be projected as an open/unpaid debt in the Termometro
+        var paidCardInvoices = await _context.Transactions
             .AsNoTracking()
             .Where(t => t.UserId == userId && t.CreditCardId != null && t.IsInvoicePayment
-                        && t.InvoiceYear == year && t.InvoiceMonth == month);
-
-        if (accountId.HasValue)
-        {
-            paidCardInvoicesQuery = paidCardInvoicesQuery.Where(t => t.AccountId == accountId.Value);
-        }
-
-        var paidCardInvoices = await paidCardInvoicesQuery
+                        && t.InvoiceYear == year && t.InvoiceMonth == month)
             .Select(t => t.CreditCardId!.Value)
             .ToListAsync();
 
@@ -156,13 +161,11 @@ public class TermometroEngineService : ITermometroEngineService
         foreach (var card in activeCards)
         {
             var cardPurchases = cardPurchasesForMonth.Where(p => p.CreditCardId == card.Id).ToList();
-            decimal invTotal = cardPurchases.Sum(p => p.Amount);
+            decimal invTotal = cardPurchases.Sum(p => p.Type == TransactionType.Entrada ? -Math.Abs(p.Amount) : Math.Abs(p.Amount));
 
             if (invTotal > 0 && !paidCardSet.Contains(card.Id))
             {
                 int dueDayClamped = Math.Min(card.DueDay, daysInMonth);
-                var itemDescriptions = cardPurchases.Select(p => $"{p.Description} (R$ {p.Amount:N2})");
-                string itemsSummary = string.Join("; ", itemDescriptions);
 
                 projectedInvoices.Add(new TransactionResponseDto
                 {
@@ -183,12 +186,19 @@ public class TermometroEngineService : ITermometroEngineService
                     CreditCardName = card.Name,
                     InvoiceMonth = month,
                     InvoiceYear = year,
-                    Notes = $"Lançamentos na fatura: {itemsSummary}",
+                    Notes = $"{cardPurchases.Count} lançamento(s) na fatura",
                     IsInvoicePayment = false,
                     CreatedAt = DateTime.UtcNow
                 });
             }
         }
+
+        var accountNames = await _context.Accounts
+            .AsNoTracking()
+            .Where(a => a.UserId == userId)
+            .ToDictionaryAsync(a => a.Id, a => a.Name);
+
+        bool isConsolidated = !accountId.HasValue;
 
         var daysList = new List<DailyFlowDto>();
         decimal monthTotalIncome = 0;
@@ -201,36 +211,7 @@ public class TermometroEngineService : ITermometroEngineService
 
             var dayActualTransactions = transactions
                 .Where(t => t.Date.Day == day)
-                .Select(t => new TransactionResponseDto
-                {
-                    Id = t.Id,
-                    Date = t.Date,
-                    Day = t.Day,
-                    Month = t.Month,
-                    Year = t.Year,
-                    Type = t.Type,
-                    Amount = t.Amount,
-                    Description = t.Description,
-                    CategoryId = t.CategoryId,
-                    CategoryName = t.Category?.Name ?? "Sem categoria",
-                    CategoryColor = t.Category?.ColorHex ?? "#6B7280",
-                    CategoryIcon = t.Category?.Icon ?? "tag",
-                    Status = t.Status,
-                    PaymentMethod = t.PaymentMethod,
-                    Notes = t.Notes,
-                    AccountId = t.AccountId,
-                    AccountName = t.Account?.Name,
-                    AccountColor = t.Account?.ColorHex,
-                    CreditCardId = t.CreditCardId,
-                    CreditCardName = t.CreditCard?.Name,
-                    InstallmentNumber = t.InstallmentNumber,
-                    TotalInstallments = t.TotalInstallments,
-                    InvoiceMonth = t.InvoiceMonth,
-                    InvoiceYear = t.InvoiceYear,
-                    IsInvoicePayment = t.IsInvoicePayment,
-                    RecurrenceGroupId = t.RecurrenceGroupId,
-                    CreatedAt = t.CreatedAt
-                })
+                .Select(t => MapTransactionToDto(t, accountNames))
                 .ToList();
 
             var dayProjectedInvoices = projectedInvoices.Where(p => p.Day == day).ToList();
@@ -238,12 +219,14 @@ public class TermometroEngineService : ITermometroEngineService
             // All transactions to show on this day
             var allDayTransactions = dayActualTransactions.Concat(dayProjectedInvoices).ToList();
 
-            decimal dayIncome = dayActualTransactions.Where(t => t.Type == TransactionType.Entrada).Sum(t => t.Amount);
+            decimal dayIncome = dayActualTransactions
+                .Where(t => t.Type == TransactionType.Entrada && t.PaymentMethod != PaymentMethod.CartaoCredito && (!isConsolidated || !t.IsTransfer))
+                .Sum(t => t.Amount);
 
             // Fixed expenses from account:
             // Non-card fixed expenses OR actual invoice payment transactions
             decimal dayFixedActual = dayActualTransactions
-                .Where(t => t.Type == TransactionType.SaidaFixa && (t.PaymentMethod != PaymentMethod.CartaoCredito || t.IsInvoicePayment))
+                .Where(t => t.Type == TransactionType.SaidaFixa && (t.PaymentMethod != PaymentMethod.CartaoCredito || t.IsInvoicePayment) && (!isConsolidated || !t.IsTransfer))
                 .Sum(t => t.Amount);
 
             // Plus any projected invoices maturing today
@@ -252,7 +235,7 @@ public class TermometroEngineService : ITermometroEngineService
 
             // Daily expenses from account (non-card)
             decimal dayDaily = dayActualTransactions
-                .Where(t => t.Type == TransactionType.Diario && t.PaymentMethod != PaymentMethod.CartaoCredito)
+                .Where(t => t.Type == TransactionType.Diario && t.PaymentMethod != PaymentMethod.CartaoCredito && (!isConsolidated || !t.IsTransfer))
                 .Sum(t => t.Amount);
 
             // Cascade formula: Saldo(d) = Saldo(d-1) + Entrada(d) - (SaidaFixa(d) + Diario(d))
@@ -260,13 +243,14 @@ public class TermometroEngineService : ITermometroEngineService
 
             // Real balance formula: only realized transactions actually impact the bank account
             decimal dayRealIncome = dayActualTransactions
-                .Where(t => t.Type == TransactionType.Entrada && t.Status == TransactionStatus.Realizado)
+                .Where(t => t.Type == TransactionType.Entrada && t.Status == TransactionStatus.Realizado && t.PaymentMethod != PaymentMethod.CartaoCredito && (!isConsolidated || !t.IsTransfer))
                 .Sum(t => t.Amount);
 
             decimal dayRealExpenses = dayActualTransactions
                 .Where(t => (t.Type == TransactionType.SaidaFixa || t.Type == TransactionType.Diario) &&
                             t.Status == TransactionStatus.Realizado &&
-                            (t.PaymentMethod != PaymentMethod.CartaoCredito || t.IsInvoicePayment))
+                            (t.PaymentMethod != PaymentMethod.CartaoCredito || t.IsInvoicePayment) &&
+                            (!isConsolidated || !t.IsTransfer))
                 .Sum(t => t.Amount);
 
             runningRealBalance = runningRealBalance + dayRealIncome - dayRealExpenses;
@@ -372,6 +356,13 @@ public class TermometroEngineService : ITermometroEngineService
     {
         var monthlyFlow = await GetMonthlyFlowAsync(userId, year, month, accountId);
 
+        var accountNames = await _context.Accounts
+            .AsNoTracking()
+            .Where(a => a.UserId == userId)
+            .ToDictionaryAsync(a => a.Id, a => a.Name);
+
+        bool isConsolidated = !accountId.HasValue;
+
         // Recent 5 transactions
         var recentQuery = _context.Transactions
             .Include(t => t.Category)
@@ -384,41 +375,15 @@ public class TermometroEngineService : ITermometroEngineService
             recentQuery = recentQuery.Where(t => t.AccountId == accountId.Value);
         }
 
-        var recent = await recentQuery
+        var recentEntities = await recentQuery
             .OrderByDescending(t => t.Date)
             .ThenByDescending(t => t.Id)
             .Take(5)
-            .Select(t => new TransactionResponseDto
-            {
-                Id = t.Id,
-                Date = t.Date,
-                Day = t.Day,
-                Month = t.Month,
-                Year = t.Year,
-                Type = t.Type,
-                Amount = t.Amount,
-                Description = t.Description,
-                CategoryId = t.CategoryId,
-                CategoryName = t.Category != null ? t.Category.Name : "Sem categoria",
-                CategoryColor = t.Category != null ? t.Category.ColorHex : "#6B7280",
-                CategoryIcon = t.Category != null ? t.Category.Icon : "tag",
-                Status = t.Status,
-                PaymentMethod = t.PaymentMethod,
-                Notes = t.Notes,
-                AccountId = t.AccountId,
-                AccountName = t.Account != null ? t.Account.Name : null,
-                AccountColor = t.Account != null ? t.Account.ColorHex : null,
-                CreditCardId = t.CreditCardId,
-                CreditCardName = t.CreditCard != null ? t.CreditCard.Name : null,
-                InstallmentNumber = t.InstallmentNumber,
-                TotalInstallments = t.TotalInstallments,
-                InvoiceMonth = t.InvoiceMonth,
-                InvoiceYear = t.InvoiceYear,
-                IsInvoicePayment = t.IsInvoicePayment,
-                RecurrenceGroupId = t.RecurrenceGroupId,
-                CreatedAt = t.CreatedAt
-            })
             .ToListAsync();
+
+        var recent = recentEntities
+            .Select(t => MapTransactionToDto(t, accountNames))
+            .ToList();
 
         // Daily trend for chart
         var trend = monthlyFlow.Days.Select(d => new DailyTrendPointDto
@@ -430,7 +395,7 @@ public class TermometroEngineService : ITermometroEngineService
             Expense = d.TotalExpenses
         }).ToList();
 
-        // Expense category distribution (includes credit card purchases to reflect real spending per category)
+        // Expense category distribution (includes credit card purchases, excludes account-to-account transfers)
         var monthStart = new DateTime(year, month, 1);
         var daysInMonth = DateTime.DaysInMonth(year, month);
         var monthEnd = new DateTime(year, month, daysInMonth, 23, 59, 59);
@@ -438,7 +403,8 @@ public class TermometroEngineService : ITermometroEngineService
         var expensesQuery = _context.Transactions
             .Include(t => t.Category)
             .Where(t => t.UserId == userId && t.Date >= monthStart && t.Date <= monthEnd &&
-                        (t.Type == TransactionType.SaidaFixa || t.Type == TransactionType.Diario));
+                        (t.Type == TransactionType.SaidaFixa || t.Type == TransactionType.Diario) &&
+                        string.IsNullOrEmpty(t.TransferGroupId));
 
         if (accountId.HasValue)
         {
@@ -488,13 +454,16 @@ public class TermometroEngineService : ITermometroEngineService
         // Realized vs Previsto metrics for the month
         var allFlowTransactions = monthlyFlow.Days.SelectMany(d => d.Transactions).ToList();
 
-        var flowIncome = allFlowTransactions.Where(t => t.Type == TransactionType.Entrada).ToList();
+        var flowIncome = allFlowTransactions
+            .Where(t => t.Type == TransactionType.Entrada && t.PaymentMethod != PaymentMethod.CartaoCredito && (!isConsolidated || !t.IsTransfer))
+            .ToList();
         decimal realizedIncome = flowIncome.Where(t => t.Status == TransactionStatus.Realizado).Sum(t => t.Amount);
         decimal pendingIncome = flowIncome.Where(t => t.Status == TransactionStatus.Previsto).Sum(t => t.Amount);
 
         var flowExpenses = allFlowTransactions.Where(t =>
             (t.Type == TransactionType.SaidaFixa || t.Type == TransactionType.Diario) &&
-            (t.PaymentMethod != PaymentMethod.CartaoCredito || t.IsInvoicePayment || t.Id < 0)
+            (t.PaymentMethod != PaymentMethod.CartaoCredito || t.IsInvoicePayment || t.Id < 0) &&
+            (!isConsolidated || !t.IsTransfer)
         ).ToList();
         decimal realizedExpenses = flowExpenses.Where(t => t.Status == TransactionStatus.Realizado).Sum(t => t.Amount);
         decimal pendingExpenses = flowExpenses.Where(t => t.Status == TransactionStatus.Previsto).Sum(t => t.Amount);
@@ -517,43 +486,22 @@ public class TermometroEngineService : ITermometroEngineService
 
         if (accountId.HasValue)
         {
-            overdueQuery = overdueQuery.Where(t => t.AccountId == accountId.Value);
+            overdueQuery = overdueQuery.Where(t => t.AccountId == accountId.Value ||
+                (t.AccountId == null && t.CreditCard != null && t.CreditCard.AccountId == accountId.Value));
+        }
+        else
+        {
+            overdueQuery = overdueQuery.Where(t => string.IsNullOrEmpty(t.TransferGroupId));
         }
 
-        var overdueList = await overdueQuery
+        var overdueEntities = await overdueQuery
             .OrderBy(t => t.Date)
             .ThenBy(t => t.Id)
-            .Select(t => new TransactionResponseDto
-            {
-                Id = t.Id,
-                Date = t.Date,
-                Day = t.Day,
-                Month = t.Month,
-                Year = t.Year,
-                Type = t.Type,
-                Amount = t.Amount,
-                Description = t.Description,
-                CategoryId = t.CategoryId,
-                CategoryName = t.Category != null ? t.Category.Name : "Sem categoria",
-                CategoryColor = t.Category != null ? t.Category.ColorHex : "#6B7280",
-                CategoryIcon = t.Category != null ? t.Category.Icon : "tag",
-                Status = t.Status,
-                PaymentMethod = t.PaymentMethod,
-                Notes = t.Notes,
-                AccountId = t.AccountId,
-                AccountName = t.Account != null ? t.Account.Name : null,
-                AccountColor = t.Account != null ? t.Account.ColorHex : null,
-                CreditCardId = t.CreditCardId,
-                CreditCardName = t.CreditCard != null ? t.CreditCard.Name : null,
-                InstallmentNumber = t.InstallmentNumber,
-                TotalInstallments = t.TotalInstallments,
-                InvoiceMonth = t.InvoiceMonth,
-                InvoiceYear = t.InvoiceYear,
-                IsInvoicePayment = t.IsInvoicePayment,
-                RecurrenceGroupId = t.RecurrenceGroupId,
-                CreatedAt = t.CreatedAt
-            })
             .ToListAsync();
+
+        var overdueList = overdueEntities
+            .Select(t => MapTransactionToDto(t, accountNames))
+            .ToList();
 
         // Include projected card invoices if their due date is in the past
         if (year < todayDate.Year || (year == todayDate.Year && month < todayDate.Month))
@@ -612,6 +560,49 @@ public class TermometroEngineService : ITermometroEngineService
             RecentTransactions = recent,
             DailyTrend = trend,
             CategoryDistribution = categoryShares
+        };
+    }
+
+    private static TransactionResponseDto MapTransactionToDto(Transaction t, IReadOnlyDictionary<int, string> accountNames)
+    {
+        string? counterpartName = null;
+        if (t.TransferCounterpartAccountId.HasValue)
+        {
+            accountNames.TryGetValue(t.TransferCounterpartAccountId.Value, out counterpartName);
+        }
+
+        return new TransactionResponseDto
+        {
+            Id = t.Id,
+            Date = t.Date,
+            Day = t.Day,
+            Month = t.Month,
+            Year = t.Year,
+            Type = t.Type,
+            Amount = t.Amount,
+            Description = t.Description,
+            CategoryId = t.CategoryId,
+            CategoryName = t.Category?.Name ?? "Sem categoria",
+            CategoryColor = t.Category?.ColorHex ?? "#6B7280",
+            CategoryIcon = t.Category?.Icon ?? "tag",
+            Status = t.Status,
+            PaymentMethod = t.PaymentMethod,
+            Notes = t.Notes,
+            AccountId = t.AccountId,
+            AccountName = t.Account?.Name,
+            AccountColor = t.Account?.ColorHex,
+            CreditCardId = t.CreditCardId,
+            CreditCardName = t.CreditCard?.Name,
+            InstallmentNumber = t.InstallmentNumber,
+            TotalInstallments = t.TotalInstallments,
+            InvoiceMonth = t.InvoiceMonth,
+            InvoiceYear = t.InvoiceYear,
+            IsInvoicePayment = t.IsInvoicePayment,
+            RecurrenceGroupId = t.RecurrenceGroupId,
+            TransferGroupId = t.TransferGroupId,
+            TransferCounterpartAccountId = t.TransferCounterpartAccountId,
+            TransferCounterpartAccountName = counterpartName,
+            CreatedAt = t.CreatedAt
         };
     }
 }

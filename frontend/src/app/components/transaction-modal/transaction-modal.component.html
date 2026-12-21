@@ -4,17 +4,19 @@
       
       <!-- Modal Header (Fixo no Topo) -->
       <div class="modal-header border-bottom py-2.5 px-4 flex-shrink-0" [ngClass]="{
-        'bg-success-subtle': type === 1,
-        'bg-danger-subtle': type === 2,
-        'bg-warning-subtle': type === 3
+        'bg-info-subtle': isTransferMode,
+        'bg-success-subtle': !isTransferMode && type === 1,
+        'bg-danger-subtle': !isTransferMode && type === 2,
+        'bg-warning-subtle': !isTransferMode && type === 3
       }">
         <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2 mb-0">
           <i class="bi" [ngClass]="{
-            'bi-arrow-down-left text-success': type === 1,
-            'bi-calendar-check text-danger': type === 2,
-            'bi-cart3 text-warning': type === 3
+            'bi-arrow-left-right text-info': isTransferMode,
+            'bi-arrow-down-left text-success': !isTransferMode && type === 1,
+            'bi-calendar-check text-danger': !isTransferMode && type === 2,
+            'bi-cart3 text-warning': !isTransferMode && type === 3
           }"></i>
-          <span>{{ transactionToEdit ? 'Editar Lançamento' : 'Novo Lançamento' }}</span>
+          <span>{{ isTransferMode ? (transactionToEdit ? 'Editar Transferência' : 'Transferência entre Contas') : (transactionToEdit ? 'Editar Lançamento' : 'Novo Lançamento') }}</span>
         </h5>
         <button type="button" class="btn-close" (click)="closeModal()" aria-label="Close"></button>
       </div>
@@ -31,14 +33,17 @@
         <div class="mb-3">
           <label class="form-label small fw-semibold text-secondary mb-1">Tipo de Movimentação</label>
           <div class="btn-group w-100 shadow-sm" role="group">
-            <button type="button" class="btn btn-sm fw-semibold py-2" [ngClass]="type === 1 ? 'btn-success' : 'btn-outline-secondary'" (click)="onTypeChange(1)">
+            <button type="button" class="btn btn-sm fw-semibold py-2" [ngClass]="!isTransferMode && type === 1 ? 'btn-success' : 'btn-outline-secondary'" [disabled]="!!(transactionToEdit && (transactionToEdit.isTransfer || transactionToEdit.transferGroupId))" (click)="onTypeChange(1)">
               <i class="bi bi-plus-lg me-1"></i> Entrada
             </button>
-            <button type="button" class="btn btn-sm fw-semibold py-2" [ngClass]="type === 2 ? 'btn-danger' : 'btn-outline-secondary'" (click)="onTypeChange(2)">
+            <button type="button" class="btn btn-sm fw-semibold py-2" [ngClass]="!isTransferMode && type === 2 ? 'btn-danger' : 'btn-outline-secondary'" [disabled]="!!(transactionToEdit && (transactionToEdit.isTransfer || transactionToEdit.transferGroupId))" (click)="onTypeChange(2)">
               <i class="bi bi-calendar-event me-1"></i> Saída Fixa
             </button>
-            <button type="button" class="btn btn-sm fw-semibold py-2" [ngClass]="type === 3 ? 'btn-warning text-dark' : 'btn-outline-secondary'" (click)="onTypeChange(3)">
+            <button type="button" class="btn btn-sm fw-semibold py-2" [ngClass]="!isTransferMode && type === 3 ? 'btn-warning text-dark' : 'btn-outline-secondary'" [disabled]="!!(transactionToEdit && (transactionToEdit.isTransfer || transactionToEdit.transferGroupId))" (click)="onTypeChange(3)">
               <i class="bi bi-cart me-1"></i> Diário
+            </button>
+            <button type="button" class="btn btn-sm fw-semibold py-2" [ngClass]="isTransferMode ? 'btn-info text-white' : 'btn-outline-secondary'" [disabled]="accounts.length < 2 || !!(transactionToEdit && !(transactionToEdit.isTransfer || transactionToEdit.transferGroupId))" [title]="accounts.length < 2 ? 'Cadastre pelo menos 2 contas para transferir' : 'Transferir valor entre contas'" (click)="selectTransferMode()">
+              <i class="bi bi-arrow-left-right me-1"></i> Transferência
             </button>
           </div>
         </div>
@@ -50,7 +55,7 @@
               <label class="form-label small fw-semibold text-secondary mb-1">Valor (R$)*</label>
               <div class="input-group">
                 <span class="input-group-text bg-white fw-bold text-secondary">R$</span>
-                <input type="number" step="0.01" class="form-control mono-num fw-bold fs-5 text-dark" [(ngModel)]="amount" name="amount" placeholder="0,00" required autofocus>
+                <input type="text" appCurrencyMask class="form-control mono-num fw-bold fs-5 text-dark" [(ngModel)]="amount" name="amount" placeholder="0,00" required autofocus>
               </div>
             </div>
 
@@ -60,14 +65,49 @@
             </div>
           </div>
 
-          <!-- Descrição -->
-          <div class="mb-2.5">
-            <label class="form-label small fw-semibold text-secondary mb-1">Descrição*</label>
-            <input type="text" class="form-control" [(ngModel)]="description" name="description" placeholder="Ex: Supermercado Assaí, Salário, Internet" required>
+          <!-- Bloco de Origem e Destino (Modo Transferência) -->
+          <div *ngIf="isTransferMode" class="p-3 mb-2.5 bg-info-subtle bg-opacity-25 rounded-3 border border-info-subtle">
+            <div class="row g-2 align-items-end">
+              <div class="col-5">
+                <label class="form-label small fw-semibold text-dark mb-1">Conta de Origem*</label>
+                <select class="form-select form-select-sm" [(ngModel)]="sourceAccountId" name="sourceAccountId" (ngModelChange)="onTransferAccountChange('source')">
+                  <option *ngFor="let acc of accounts" [ngValue]="acc.id">
+                    {{ acc.name }} ({{ acc.typeName }})
+                  </option>
+                </select>
+              </div>
+
+              <div class="col-2 text-center">
+                <button type="button" class="btn btn-light btn-sm border rounded-circle" (click)="swapTransferAccounts()" title="Inverter origem e destino">
+                  <i class="bi bi-arrow-left-right text-info"></i>
+                </button>
+              </div>
+
+              <div class="col-5">
+                <label class="form-label small fw-semibold text-dark mb-1">Conta de Destino*</label>
+                <select class="form-select form-select-sm" [(ngModel)]="destinationAccountId" name="destinationAccountId" (ngModelChange)="onTransferAccountChange('dest')">
+                  <option *ngFor="let acc of accounts" [ngValue]="acc.id" [disabled]="acc.id === sourceAccountId">
+                    {{ acc.name }} ({{ acc.typeName }})
+                  </option>
+                </select>
+              </div>
+            </div>
+            <div class="mt-2 small text-muted d-flex align-items-center gap-1">
+              <i class="bi bi-info-circle text-info"></i>
+              <span>Debita da conta de origem e credita na de destino sem inflar receitas/despesas na visão consolidada.</span>
+            </div>
           </div>
 
-          <!-- Conta / Carteira & Categoria em Linha Dupla -->
-          <div class="row g-2 mb-2.5">
+          <!-- Descrição -->
+          <div class="mb-2.5">
+            <label class="form-label small fw-semibold text-secondary mb-1">
+              {{ isTransferMode ? 'Descrição (Opcional)' : 'Descrição*' }}
+            </label>
+            <input type="text" class="form-control" [(ngModel)]="description" name="description" [placeholder]="isTransferMode ? 'Ex: Aporte PJ → PF, Reserva mensal (vazio = automático)' : 'Ex: Supermercado Assaí, Salário, Internet'" [required]="!isTransferMode">
+          </div>
+
+          <!-- Conta / Carteira & Categoria em Linha Dupla (Modo Normal) -->
+          <div *ngIf="!isTransferMode" class="row g-2 mb-2.5">
             <div class="col-6" *ngIf="accounts.length > 0">
               <label class="form-label small fw-semibold text-secondary mb-1 d-flex justify-content-between align-items-center">
                 <span>Conta / Carteira</span>
@@ -102,10 +142,10 @@
               <label class="form-label small fw-semibold text-secondary mb-1">Forma de Pagamento</label>
               <select class="form-select" [(ngModel)]="paymentMethod" name="paymentMethod">
                 <option [ngValue]="1">Pix</option>
-                <option [ngValue]="2">Cartão de Crédito</option>
-                <option [ngValue]="3">Cartão de Débito</option>
+                <option *ngIf="!isTransferMode" [ngValue]="2">Cartão de Crédito</option>
+                <option *ngIf="!isTransferMode" [ngValue]="3">Cartão de Débito</option>
                 <option [ngValue]="4">Dinheiro Físico</option>
-                <option [ngValue]="5">Boleto Bancário</option>
+                <option *ngIf="!isTransferMode" [ngValue]="5">Boleto Bancário</option>
                 <option [ngValue]="6">Transferência</option>
                 <option [ngValue]="7">Outro</option>
               </select>
@@ -131,7 +171,7 @@
           </div>
 
           <!-- Opções Especiais de Cartão de Crédito -->
-          <div *ngIf="paymentMethod === 2" class="p-3 mb-2.5 bg-light rounded-3 border border-primary-subtle">
+          <div *ngIf="!isTransferMode && paymentMethod === 2" class="p-3 mb-2.5 bg-light rounded-3 border border-primary-subtle">
             <div class="d-flex justify-content-between align-items-center mb-2">
               <span class="small fw-bold text-primary">
                 <i class="bi bi-credit-card-2-front me-1"></i> Detalhes do Cartão
@@ -175,8 +215,11 @@
             </div>
 
             <div class="mt-2 small text-muted d-flex align-items-center gap-1">
-              <i class="bi bi-info-circle text-primary"></i>
-              <span>
+              <i class="bi" [ngClass]="type === 1 ? 'bi-check-circle-fill text-success' : 'bi-info-circle text-primary'"></i>
+              <span *ngIf="type === 1" class="text-success fw-semibold">
+                Este lançamento é uma <strong>Entrada no Cartão (Estorno / Crédito)</strong>: ele abaterá e <strong>diminuirá o total da fatura</strong>!
+              </span>
+              <span *ngIf="type !== 1">
                 {{ installments > 1 ? (getInstallmentPreview() + ' • ') : '' }}
                 Compras no cartão <strong>não debitam do saldo hoje</strong>. Entram na fatura do mês de vencimento!
               </span>
@@ -184,7 +227,7 @@
           </div>
 
           <!-- Opção de Repetição / Parcelamento em Boleto / Pix / Outros -->
-          <div *ngIf="paymentMethod !== 2 && !transactionToEdit" class="p-2.5 mb-2.5 bg-light rounded-3 border border-secondary-subtle">
+          <div *ngIf="!isTransferMode && paymentMethod !== 2 && !transactionToEdit" class="p-2.5 mb-2.5 bg-light rounded-3 border border-secondary-subtle">
             <div class="form-check form-switch mb-0 d-flex align-items-center justify-content-between p-0">
               <label class="form-check-label small fw-bold text-dark d-flex align-items-center gap-2 cursor-pointer" for="recurringSwitch">
                 <i class="bi bi-arrow-repeat text-primary fs-6"></i>
@@ -277,9 +320,9 @@
         <button type="button" class="btn btn-light rounded-pill px-4" (click)="closeModal()" [disabled]="loading">
           Cancelar
         </button>
-        <button type="submit" form="transactionForm" (click)="onSubmit()" class="btn btn-success rounded-pill px-4 fw-semibold shadow-sm" [disabled]="loading">
+        <button type="submit" form="transactionForm" (click)="onSubmit()" class="btn rounded-pill px-4 fw-semibold shadow-sm" [ngClass]="isTransferMode ? 'btn-info text-white' : 'btn-success'" [disabled]="loading">
           <span *ngIf="loading" class="spinner-border spinner-border-sm me-2"></span>
-          <span>{{ transactionToEdit ? 'Salvar Alterações' : 'Salvar no Termômetro' }}</span>
+          <span>{{ transactionToEdit ? 'Salvar Alterações' : (isTransferMode ? 'Confirmar Transferência' : 'Salvar no Termômetro') }}</span>
         </button>
       </div>
 

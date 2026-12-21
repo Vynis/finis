@@ -507,7 +507,10 @@
                 <tr *ngFor="let t of summary.recentTransactions">
                   <td class="mono-num small">{{ t.date | date:'dd/MM/yyyy' }}</td>
                   <td>
-                    <span class="badge" [ngClass]="{
+                    <span *ngIf="t.isTransfer || t.transferGroupId" class="badge bg-info-subtle text-info border border-info-subtle">
+                      <i class="bi bi-arrow-left-right me-1"></i>Transferência
+                    </span>
+                    <span *ngIf="!(t.isTransfer || t.transferGroupId)" class="badge" [ngClass]="{
                       'badge-income': t.type === 1,
                       'badge-fixed': t.type === 2,
                       'badge-daily': t.type === 3
@@ -523,9 +526,15 @@
                     <span *ngIf="t.accountName" class="badge bg-light text-muted border py-0 px-1" style="font-size: 0.65rem;">
                       <i class="bi bi-wallet2 me-1" [style.color]="t.accountColor || '#10B981'"></i>{{ t.accountName }}
                     </span>
+                    <span *ngIf="(t.isTransfer || t.transferGroupId) && t.transferCounterpartAccountName" class="badge bg-info-subtle text-info border border-info-subtle py-0 px-1 ms-1" style="font-size: 0.65rem;">
+                      {{ t.type === 1 ? '← ' + t.transferCounterpartAccountName : '→ ' + t.transferCounterpartAccountName }}
+                    </span>
                   </td>
                   <td>
-                    <span class="badge rounded-pill text-white px-2 py-1 small" [style.background-color]="t.categoryColor">
+                    <span *ngIf="t.isTransfer || t.transferGroupId" class="badge rounded-pill bg-info-subtle text-info border border-info-subtle px-2 py-1 small">
+                      Entre Contas
+                    </span>
+                    <span *ngIf="!(t.isTransfer || t.transferGroupId)" class="badge rounded-pill text-white px-2 py-1 small" [style.background-color]="t.categoryColor">
                       {{ t.categoryName }}
                     </span>
                   </td>

@@ -46,6 +46,7 @@ builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<ITermometroEngineService, TermometroEngineService>();
 builder.Services.AddScoped<ICreditCardService, CreditCardService>();
 builder.Services.AddScoped<IFinisAdvisorService, FinisAdvisorService>();
+builder.Services.AddScoped<INubankImportService, NubankImportService>();
 
 // JWT Authentication
 var jwtKey = builder.Configuration["Jwt:Key"] ?? "FinisSecureSuperSecretKey2026!FinisFinancialCashflowTermometroLongSecretKey";
@@ -88,7 +89,48 @@ using (var scope = app.Services.CreateScope())
         var dbContext = services.GetRequiredService<FinisDbContext>();
         logger.LogInformation("Verificando/Criando banco de dados MySQL 'finis_db'...");
         await dbContext.Database.EnsureCreatedAsync();
+
+        // Ensure new Transfer columns exist on pre-existing MySQL databases
+        var conn = dbContext.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open)
+        {
+            await conn.OpenAsync();
+        }
+        using (var checkCmd = conn.CreateCommand())
+        {
+            checkCmd.CommandText = @"
+                SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'Transactions' AND COLUMN_NAME = 'TransferGroupId';";
+            var colExists = Convert.ToInt32(await checkCmd.ExecuteScalarAsync()) > 0;
+            if (!colExists)
+            {
+                await dbContext.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE `Transactions` ADD COLUMN `TransferGroupId` varchar(50) CHARACTER SET utf8mb4 NULL, ADD COLUMN `TransferCounterpartAccountId` int NULL;");
+                await dbContext.Database.ExecuteSqlRawAsync(
+                    "CREATE INDEX `IX_Transactions_UserId_TransferGroupId` ON `Transactions` (`UserId`, `TransferGroupId`);");
+                logger.LogInformation("Schema atualizado: colunas de transferência adicionadas à tabela Transactions.");
+            }
+        }
+
         await DbInitializer.SeedAsync(dbContext);
+
+        // Fix orphan invoice payment transactions that have null AccountId
+        var orphanInvoicePayments = await dbContext.Transactions
+            .Include(t => t.CreditCard)
+            .Where(t => t.IsInvoicePayment && t.AccountId == null && t.CreditCardId != null)
+            .ToListAsync();
+
+        foreach (var tx in orphanInvoicePayments)
+        {
+            tx.AccountId = tx.CreditCard?.AccountId;
+        }
+
+        if (orphanInvoicePayments.Any())
+        {
+            await dbContext.SaveChangesAsync();
+            logger.LogInformation($"Auto-reparação: {orphanInvoicePayments.Count} pagamento(s) de fatura vinculado(s) à conta do cartão!");
+        }
+
         logger.LogInformation("Banco de dados pronto e categorias padrão inicializadas!");
     }
     catch (Exception ex)

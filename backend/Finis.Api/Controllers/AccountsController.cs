@@ -32,7 +32,9 @@ public class AccountsController : BaseApiController
         foreach (var a in accounts)
         {
             var realizedIncome = await _context.Transactions
-                .Where(t => t.UserId == userId && t.AccountId == a.Id && t.Type == TransactionType.Entrada && t.Status == TransactionStatus.Realizado)
+                .Where(t => t.UserId == userId && t.AccountId == a.Id && t.Type == TransactionType.Entrada &&
+                            t.Status == TransactionStatus.Realizado &&
+                            t.PaymentMethod != PaymentMethod.CartaoCredito)
                 .SumAsync(t => (decimal?)t.Amount) ?? 0;
 
             var realizedExpenses = await _context.Transactions
@@ -43,7 +45,8 @@ public class AccountsController : BaseApiController
                 .SumAsync(t => (decimal?)t.Amount) ?? 0;
 
             var allIncome = await _context.Transactions
-                .Where(t => t.UserId == userId && t.AccountId == a.Id && t.Type == TransactionType.Entrada)
+                .Where(t => t.UserId == userId && t.AccountId == a.Id && t.Type == TransactionType.Entrada &&
+                            t.PaymentMethod != PaymentMethod.CartaoCredito)
                 .SumAsync(t => (decimal?)t.Amount) ?? 0;
 
             var allExpenses = await _context.Transactions
@@ -87,7 +90,9 @@ public class AccountsController : BaseApiController
         }
 
         var realizedIncome = await _context.Transactions
-            .Where(t => t.UserId == userId && t.AccountId == a.Id && t.Type == TransactionType.Entrada && t.Status == TransactionStatus.Realizado)
+            .Where(t => t.UserId == userId && t.AccountId == a.Id && t.Type == TransactionType.Entrada &&
+                        t.Status == TransactionStatus.Realizado &&
+                        t.PaymentMethod != PaymentMethod.CartaoCredito)
             .SumAsync(t => (decimal?)t.Amount) ?? 0;
 
         var realizedExpenses = await _context.Transactions
@@ -98,7 +103,8 @@ public class AccountsController : BaseApiController
             .SumAsync(t => (decimal?)t.Amount) ?? 0;
 
         var allIncome = await _context.Transactions
-            .Where(t => t.UserId == userId && t.AccountId == a.Id && t.Type == TransactionType.Entrada)
+            .Where(t => t.UserId == userId && t.AccountId == a.Id && t.Type == TransactionType.Entrada &&
+                        t.PaymentMethod != PaymentMethod.CartaoCredito)
             .SumAsync(t => (decimal?)t.Amount) ?? 0;
 
         var allExpenses = await _context.Transactions
@@ -183,7 +189,8 @@ public class AccountsController : BaseApiController
         await _context.SaveChangesAsync();
 
         var income = await _context.Transactions
-            .Where(t => t.UserId == userId && t.AccountId == account.Id && t.Type == TransactionType.Entrada)
+            .Where(t => t.UserId == userId && t.AccountId == account.Id && t.Type == TransactionType.Entrada &&
+                        t.PaymentMethod != PaymentMethod.CartaoCredito)
             .SumAsync(t => (decimal?)t.Amount) ?? 0;
 
         var expenses = await _context.Transactions

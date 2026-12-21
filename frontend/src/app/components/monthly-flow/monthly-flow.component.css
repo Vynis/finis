@@ -3,3 +3,12 @@
   letter-spacing: 0.05em;
   font-weight: 600;
 }
+
+.sortable-th {
+  cursor: pointer;
+  user-select: none;
+}
+
+.sortable-th:hover {
+  opacity: 0.85;
+}

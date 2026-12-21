@@ -25,12 +25,15 @@ export class AppComponent {
     private api: FinisApiService
   ) {}
 
-  openNewTransaction(options?: { day?: number; date?: string }): void {
+  openNewTransaction(options?: { day?: number; date?: string; isTransfer?: boolean; sourceAccountId?: number }): void {
     this.transactionToEdit = null;
     this.initialDate = options?.date || null;
     this.isTransactionModalOpen = true;
     if (this.transactionModal) {
-      this.transactionModal.resetForm(this.initialDate || undefined, null);
+      this.transactionModal.resetForm(this.initialDate || undefined, null, {
+        isTransfer: options?.isTransfer,
+        sourceAccountId: options?.sourceAccountId
+      });
     }
   }
 
@@ -88,6 +91,11 @@ export class AppComponent {
     }
     if (componentRef.editTransaction) {
       componentRef.editTransaction.subscribe((t: Transaction) => this.openEditTransaction(t));
+    }
+    if (componentRef.openTransfer) {
+      componentRef.openTransfer.subscribe((opts?: { sourceAccountId?: number }) =>
+        this.openNewTransaction({ isTransfer: true, sourceAccountId: opts?.sourceAccountId })
+      );
     }
   }
 }

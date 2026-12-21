@@ -1,0 +1,41 @@
+.text-purple {
+  color: #8A05BE !important;
+}
+
+.dropzone-area {
+  transition: all 0.2s ease-in-out;
+  border-style: dashed;
+}
+
+.dropzone-area:hover {
+  background-color: #F3E8FF !important;
+  border-color: #7000A8 !important;
+}
+
+.cursor-pointer {
+  cursor: pointer;
+}
+
+.mono-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom scrollbar for preview table */
+.table-responsive::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.table-responsive::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+
+.table-responsive::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+.table-responsive::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}

@@ -101,5 +101,43 @@ public class TransactionResponseDto
     public string? RecurrenceGroupId { get; set; }
     public bool IsRecurring => !string.IsNullOrEmpty(RecurrenceGroupId);
 
+    // Account Transfer info
+    public string? TransferGroupId { get; set; }
+    public bool IsTransfer => !string.IsNullOrEmpty(TransferGroupId);
+    public int? TransferCounterpartAccountId { get; set; }
+    public string? TransferCounterpartAccountName { get; set; }
+
     public DateTime CreatedAt { get; set; }
+}
+
+public class AccountTransferCreateDto
+{
+    [Required]
+    public int SourceAccountId { get; set; }
+
+    [Required]
+    public int DestinationAccountId { get; set; }
+
+    [Required]
+    [Range(0.01, 999999999.99, ErrorMessage = "O valor deve ser maior que zero.")]
+    public decimal Amount { get; set; }
+
+    [Required]
+    public DateTime Date { get; set; }
+
+    [StringLength(200, ErrorMessage = "A descrição deve ter até 200 caracteres.")]
+    public string? Description { get; set; }
+
+    public TransactionStatus Status { get; set; } = TransactionStatus.Realizado;
+    public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.Transferencia;
+
+    [StringLength(500)]
+    public string? Notes { get; set; }
+}
+
+public class AccountTransferResponseDto
+{
+    public string TransferGroupId { get; set; } = string.Empty;
+    public TransactionResponseDto OutgoingTransaction { get; set; } = null!;
+    public TransactionResponseDto IncomingTransaction { get; set; } = null!;
 }

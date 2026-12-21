@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { FinisApiService } from '../../services/finis-api.service';
 import { Account, AccountCreateUpdate, AccountType } from '../../models/models';
@@ -9,6 +9,8 @@ import { Account, AccountCreateUpdate, AccountType } from '../../models/models';
   styleUrls: ['./accounts.component.css']
 })
 export class AccountsComponent implements OnInit, OnDestroy {
+  @Output() openTransfer = new EventEmitter<{ sourceAccountId?: number }>();
+
   accounts: Account[] = [];
   selectedAccountId: number | null = null;
   loading = false;
@@ -88,6 +90,10 @@ export class AccountsComponent implements OnInit, OnDestroy {
 
   selectActiveView(accountId: number | null): void {
     this.api.setSelectedAccountId(accountId);
+  }
+
+  openTransferModal(sourceAccountId?: number): void {
+    this.openTransfer.emit({ sourceAccountId });
   }
 
   openNewModal(): void {

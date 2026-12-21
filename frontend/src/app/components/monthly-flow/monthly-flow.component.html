@@ -9,27 +9,53 @@
       <p class="text-muted small mb-0">Controle do saldo dia a dia com carry-over automático entre os meses</p>
     </div>
 
-    <!-- Navigation between months -->
-    <div class="d-flex align-items-center gap-2 bg-white p-2 rounded-4 shadow-sm border">
-      <button class="btn btn-light btn-sm rounded-circle" (click)="changeMonth(-1)" title="Mês anterior">
-        <i class="bi bi-chevron-left"></i>
-      </button>
+    <!-- Navigation between months + View Mode Switcher -->
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <div class="btn-group bg-white p-1 rounded-4 shadow-sm border" role="group" aria-label="Alternar visualização">
+        <button
+          type="button"
+          class="btn btn-sm rounded-3 fw-semibold px-3 d-flex align-items-center gap-1"
+          [ngClass]="viewMode === 'daily' ? 'btn-success text-white shadow-sm' : 'btn-light text-secondary'"
+          (click)="setViewMode('daily')"
+        >
+          <i class="bi bi-calendar3"></i>
+          <span>Fluxo Diário</span>
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm rounded-3 fw-semibold px-3 d-flex align-items-center gap-1"
+          [ngClass]="viewMode === 'list' ? 'btn-success text-white shadow-sm' : 'btn-light text-secondary'"
+          (click)="setViewMode('list')"
+        >
+          <i class="bi bi-list-ul"></i>
+          <span>Lançamentos</span>
+          <span *ngIf="flow" class="badge rounded-pill ms-1" [ngClass]="viewMode === 'list' ? 'bg-white text-success' : 'bg-secondary-subtle text-dark'">
+            {{ getAllMonthTransactions().length }}
+          </span>
+        </button>
+      </div>
 
-      <select class="form-select form-select-sm border-0 fw-bold" [ngModel]="selectedMonth" (ngModelChange)="onMonthSelect($event)" style="width: 130px;">
-        <option *ngFor="let m of months" [value]="m.value">{{ m.name }}</option>
-      </select>
+      <div class="d-flex align-items-center gap-2 bg-white p-2 rounded-4 shadow-sm border">
+        <button class="btn btn-light btn-sm rounded-circle" (click)="changeMonth(-1)" title="Mês anterior">
+          <i class="bi bi-chevron-left"></i>
+        </button>
 
-      <select class="form-select form-select-sm border-0 fw-bold" [ngModel]="selectedYear" (ngModelChange)="onYearSelect($event)" style="width: 90px;">
-        <option *ngFor="let y of availableYears" [value]="y">{{ y }}</option>
-      </select>
+        <select class="form-select form-select-sm border-0 fw-bold" [ngModel]="selectedMonth" (ngModelChange)="onMonthSelect($event)" style="width: 130px;">
+          <option *ngFor="let m of months" [value]="m.value">{{ m.name }}</option>
+        </select>
 
-      <button class="btn btn-light btn-sm rounded-circle" (click)="changeMonth(1)" title="Próximo mês">
-        <i class="bi bi-chevron-right"></i>
-      </button>
+        <select class="form-select form-select-sm border-0 fw-bold" [ngModel]="selectedYear" (ngModelChange)="onYearSelect($event)" style="width: 90px;">
+          <option *ngFor="let y of availableYears" [value]="y">{{ y }}</option>
+        </select>
 
-      <button class="btn btn-outline-success btn-sm ms-2" (click)="loadMonthlyFlow()" [disabled]="loading" title="Recarregar">
-        <i class="bi bi-arrow-clockwise"></i>
-      </button>
+        <button class="btn btn-light btn-sm rounded-circle" (click)="changeMonth(1)" title="Próximo mês">
+          <i class="bi bi-chevron-right"></i>
+        </button>
+
+        <button class="btn btn-outline-success btn-sm ms-2" (click)="loadMonthlyFlow()" [disabled]="loading" title="Recarregar">
+          <i class="bi bi-arrow-clockwise"></i>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -93,7 +119,7 @@
     </div>
 
     <!-- The Daily Termômetro Grid -->
-    <div class="card card-finis p-0 overflow-hidden mb-4">
+    <div *ngIf="viewMode === 'daily'" class="card card-finis p-0 overflow-hidden mb-4">
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 table-termometro">
           <thead class="table-dark">
@@ -204,94 +230,8 @@
                           </tr>
                         </thead>
                         <tbody>
-                          <tr *ngFor="let t of day.transactions" class="border-bottom">
-                            <td>
-                              <span class="badge" [ngClass]="{
-                                'badge-income': t.type === 1,
-                                'badge-fixed': t.type === 2,
-                                'badge-daily': t.type === 3
-                              }">
-                                {{ t.type === 1 ? 'Entrada' : (t.type === 2 ? 'Saída Fixa' : 'Gasto Diário') }}
-                              </span>
-                            </td>
-                            <td>
-                              <span class="badge rounded-pill text-white px-2 py-1" [style.background-color]="t.categoryColor">
-                                {{ t.categoryName }}
-                              </span>
-                            </td>
-                            <td>
-                              <div class="fw-semibold text-dark">
-                                {{ t.description }}
-                                <i *ngIf="t.isRecurring || t.recurrenceGroupId" class="bi bi-arrow-repeat text-primary ms-1" title="Lançamento Recorrente Mensal"></i>
-                                <span *ngIf="t.accountName" class="badge bg-light text-muted border py-0 px-1 ms-1" style="font-size: 0.65rem;">
-                                  <i class="bi bi-wallet2 me-1" [style.color]="t.accountColor || '#10B981'"></i>{{ t.accountName }}
-                                </span>
-                              </div>
-                              <div *ngIf="t.notes" class="text-muted" style="font-size: 0.72rem;">
-                                <i class="bi bi-info-circle me-1"></i>{{ t.notes }}
-                              </div>
-                            </td>
-                            <td class="small text-muted">
-                              <span *ngIf="t.paymentMethod === 2" class="d-inline-flex flex-wrap align-items-center gap-1">
-                                <i class="bi bi-credit-card-2-front text-primary"></i>
-                                <span class="fw-semibold text-dark">{{ t.creditCardName || 'Cartão' }}</span>
-                                <span *ngIf="t.installmentNumber && t.totalInstallments" class="badge bg-light text-secondary border">
-                                  {{ t.installmentNumber }}/{{ t.totalInstallments }}
-                                </span>
-                                <span *ngIf="t.invoiceMonth && t.invoiceYear" class="badge bg-light text-primary border" style="font-size: 0.68rem;">
-                                  Fatura {{ t.invoiceMonth }}/{{ t.invoiceYear }}
-                                </span>
-                              </span>
-                              <span *ngIf="t.paymentMethod !== 2">{{ t.paymentMethodName }}</span>
-                            </td>
-                            <td>
-                              <ng-container *ngIf="t.id > 0">
-                                <span
-                                  class="badge cursor-pointer user-select-none d-inline-flex align-items-center gap-1 shadow-sm"
-                                  [ngClass]="t.status === 1 ? 'bg-success-subtle text-success border border-success-subtle' : (isOverdue(t.date, t.status) ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-secondary-subtle text-secondary border border-secondary-subtle')"
-                                  (click)="onToggleStatus(t, $event)"
-                                  [title]="t.status === 1 ? 'Compensado (Clique para alternar para Previsto)' : (isOverdue(t.date, t.status) ? 'Atrasado! (Clique para compensar)' : 'Previsto (Clique para alternar para Compensado)')"
-                                >
-                                  <i class="bi" [ngClass]="t.status === 1 ? 'bi-check-circle-fill' : (isOverdue(t.date, t.status) ? 'bi-exclamation-triangle-fill' : 'bi-clock-history')"></i>
-                                  <span>{{ t.status === 1 ? 'Compensado' : (isOverdue(t.date, t.status) ? 'Atrasado' : 'Previsto') }}</span>
-                                </span>
-                              </ng-container>
-                              <ng-container *ngIf="t.id <= 0">
-                                <span
-                                  class="badge d-inline-flex align-items-center gap-1"
-                                  [ngClass]="isOverdue(t.date, t.status) ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-secondary-subtle text-secondary border border-secondary-subtle'"
-                                >
-                                  <i class="bi" [ngClass]="isOverdue(t.date, t.status) ? 'bi-exclamation-triangle-fill' : 'bi-clock-history'"></i>
-                                  <span>{{ isOverdue(t.date, t.status) ? 'Fatura Atrasada' : 'Previsto' }}</span>
-                                </span>
-                              </ng-container>
-                            </td>
-                            <td class="mono-num fw-bold text-end" [ngClass]="t.type === 1 ? 'text-success' : 'text-danger'">
-                              {{ t.type === 1 ? '+' : '-' }} R$ {{ t.amount | number:'1.2-2' }}
-                            </td>
-                            <td class="text-end">
-                              <ng-container *ngIf="t.id > 0">
-                                <button
-                                  class="btn btn-link btn-sm p-1"
-                                  [ngClass]="t.status === 1 ? 'text-success' : (isOverdue(t.date, t.status) ? 'text-danger' : 'text-secondary')"
-                                  (click)="onToggleStatus(t, $event)"
-                                  [title]="t.status === 1 ? 'Compensado (Clique para marcar como Previsto)' : (isOverdue(t.date, t.status) ? 'Atrasado! (Clique para marcar como Compensado)' : 'Previsto (Clique para marcar como Compensado)')"
-                                >
-                                  <i class="bi fs-5" [ngClass]="t.status === 1 ? 'bi-check-circle-fill' : (isOverdue(t.date, t.status) ? 'bi-exclamation-circle' : 'bi-circle')"></i>
-                                </button>
-                                <button class="btn btn-link btn-sm text-secondary p-1" (click)="onEdit(t, $event)" title="Editar Lançamento">
-                                  <i class="bi bi-pencil fs-6"></i>
-                                </button>
-                                <button class="btn btn-link btn-sm text-danger p-1" (click)="onDelete(t, $event)" title="Excluir Lançamento">
-                                  <i class="bi bi-trash fs-6"></i>
-                                </button>
-                              </ng-container>
-                              <ng-container *ngIf="t.id < 0">
-                                <a [routerLink]="['/cartoes']" [queryParams]="{ cardId: t.creditCardId, year: t.year, month: t.month }" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2" style="font-size: 0.72rem;">
-                                  Ver Fatura
-                                </a>
-                              </ng-container>
-                            </td>
+                          <tr *ngFor="let t of day.transactions; trackBy: trackByTransactionId" class="border-bottom">
+                            <ng-container *ngTemplateOutlet="transactionCells; context: { t: t }"></ng-container>
                           </tr>
                         </tbody>
                       </table>
@@ -319,5 +259,255 @@
         </table>
       </div>
     </div>
+
+    <!-- General Transactions List View -->
+    <div *ngIf="viewMode === 'list'" class="card card-finis p-0 overflow-hidden mb-4">
+      <!-- Filter & Search Toolbar -->
+      <div class="p-3 bg-light border-bottom">
+        <div class="row g-2 align-items-center">
+          <div class="col-12 col-lg-4">
+            <div class="input-group input-group-sm">
+              <span class="input-group-text bg-white text-muted"><i class="bi bi-search"></i></span>
+              <input
+                type="text"
+                class="form-control"
+                [(ngModel)]="searchTerm"
+                placeholder="Buscar por descrição, conta, categoria ou notas..."
+              />
+              <button *ngIf="searchTerm" type="button" class="btn btn-outline-secondary" (click)="searchTerm = ''" title="Limpar busca">
+                <i class="bi bi-x"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="col-6 col-sm-3 col-lg-2">
+            <select class="form-select form-select-sm" [(ngModel)]="typeFilter" aria-label="Filtrar por tipo">
+              <option value="all">Todos os Tipos</option>
+              <option value="income">Entradas</option>
+              <option value="fixed">Saídas Fixas</option>
+              <option value="daily">Gastos Diários</option>
+              <option value="transfer">Transferências</option>
+            </select>
+          </div>
+
+          <div class="col-6 col-sm-3 col-lg-2">
+            <select class="form-select form-select-sm" [(ngModel)]="statusFilter" aria-label="Filtrar por status">
+              <option value="all">Todos os Status</option>
+              <option value="realized">Compensado</option>
+              <option value="pending">Previsto</option>
+              <option value="overdue">Atrasado</option>
+            </select>
+          </div>
+
+          <div class="col-6 col-sm-3 col-lg-2">
+            <select class="form-select form-select-sm" [(ngModel)]="paymentMethodFilter" aria-label="Filtrar por forma de pagamento">
+              <option value="all">Todas as Formas</option>
+              <option [ngValue]="1">Pix</option>
+              <option [ngValue]="2">Cartão de Crédito</option>
+              <option [ngValue]="3">Cartão de Débito</option>
+              <option [ngValue]="4">Dinheiro</option>
+              <option [ngValue]="5">Boleto</option>
+              <option [ngValue]="6">Transferência</option>
+              <option [ngValue]="7">Outro</option>
+            </select>
+          </div>
+
+          <div class="col-6 col-sm-3 col-lg-2">
+            <select class="form-select form-select-sm" [(ngModel)]="categoryFilter" aria-label="Filtrar por categoria">
+              <option value="all">Todas Categorias</option>
+              <option value="__transfer__">Entre Contas</option>
+              <option *ngFor="let cat of getAvailableCategories()" [value]="cat">{{ cat }}</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 pt-2 border-top">
+          <div class="small text-muted d-flex align-items-center gap-2">
+            <span>
+              Exibindo <strong>{{ getFilteredTransactions().length }}</strong> de <strong>{{ getAllMonthTransactions().length }}</strong> lançamentos em {{ flow.monthName }}/{{ flow.year }}
+            </span>
+            <button *ngIf="hasActiveFilters()" type="button" class="btn btn-link btn-sm text-decoration-none p-0 text-danger fw-semibold" (click)="clearFilters()">
+              <i class="bi bi-x-circle me-1"></i>Limpar filtros
+            </button>
+          </div>
+
+          <button type="button" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold shadow-sm" (click)="onAddTransaction()">
+            <i class="bi bi-plus-lg me-1"></i>Novo Lançamento
+          </button>
+        </div>
+      </div>
+
+      <!-- General List Table -->
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 table-termometro">
+          <thead class="table-dark">
+            <tr class="text-uppercase small">
+              <th class="sortable-th" style="width: 125px;" (click)="toggleSort('date')">
+                <span>Data</span>
+                <i *ngIf="sortField === 'date'" class="bi ms-1" [ngClass]="sortDirection === 'asc' ? 'bi-caret-up-fill' : 'bi-caret-down-fill'"></i>
+              </th>
+              <th class="sortable-th" (click)="toggleSort('type')">
+                <span>Tipo</span>
+                <i *ngIf="sortField === 'type'" class="bi ms-1" [ngClass]="sortDirection === 'asc' ? 'bi-caret-up-fill' : 'bi-caret-down-fill'"></i>
+              </th>
+              <th>Categoria</th>
+              <th class="sortable-th" (click)="toggleSort('description')">
+                <span>Descrição</span>
+                <i *ngIf="sortField === 'description'" class="bi ms-1" [ngClass]="sortDirection === 'asc' ? 'bi-caret-up-fill' : 'bi-caret-down-fill'"></i>
+              </th>
+              <th>Forma</th>
+              <th>Status</th>
+              <th class="text-end sortable-th" (click)="toggleSort('amount')">
+                <span>Valor</span>
+                <i *ngIf="sortField === 'amount'" class="bi ms-1" [ngClass]="sortDirection === 'asc' ? 'bi-caret-up-fill' : 'bi-caret-down-fill'"></i>
+              </th>
+              <th class="text-end" style="width: 110px;">Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngIf="getFilteredTransactions().length === 0">
+              <td colspan="8" class="text-center py-5 text-muted">
+                <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+                <div class="fw-semibold">Nenhum lançamento encontrado para os filtros selecionados.</div>
+                <button *ngIf="hasActiveFilters()" type="button" class="btn btn-sm btn-outline-secondary rounded-pill mt-2" (click)="clearFilters()">
+                  Limpar filtros
+                </button>
+              </td>
+            </tr>
+            <tr *ngFor="let t of getFilteredTransactions(); trackBy: trackByTransactionId" [ngClass]="{ 'table-warning': isToday(t.date) }">
+              <td class="mono-num small">
+                <span class="fw-semibold text-dark">{{ t.date | date:'dd/MM/yyyy' }}</span>
+                <span *ngIf="isToday(t.date)" class="badge bg-warning text-dark ms-1" style="font-size: 0.6rem;">HOJE</span>
+              </td>
+              <ng-container *ngTemplateOutlet="transactionCells; context: { t: t }"></ng-container>
+            </tr>
+          </tbody>
+
+          <!-- Filtered Totals Footer -->
+          <tfoot class="table-dark" *ngIf="getFilteredTransactions().length > 0">
+            <tr class="fw-bold small">
+              <td colspan="4">
+                {{ hasActiveFilters() ? 'TOTAIS DA LISTA FILTRADA' : 'TOTAIS DO MÊS' }} ({{ getFilteredTransactions().length }} {{ getFilteredTransactions().length === 1 ? 'item' : 'itens' }})
+              </td>
+              <td colspan="4" class="text-end">
+                <div class="d-flex flex-wrap justify-content-end gap-3 mono-num">
+                  <span class="text-success">Entradas: R$ {{ getFilteredTotals().income | number:'1.2-2' }}</span>
+                  <span class="text-danger">Saídas (Conta): R$ {{ getFilteredTotals().expenses | number:'1.2-2' }}</span>
+                  <span *ngIf="getFilteredTotals().cardPurchases !== 0" class="text-info">
+                    Compras Cartão: R$ {{ getFilteredTotals().cardPurchases | number:'1.2-2' }}
+                  </span>
+                  <span [ngClass]="getFilteredTotals().net >= 0 ? 'text-primary' : 'text-warning'" title="Entradas menos Saídas dos itens exibidos">
+                    Resultado (Sobra): R$ {{ getFilteredTotals().net | number:'1.2-2' }}
+                  </span>
+                  <span *ngIf="!hasActiveFilters()" [ngClass]="flow.finalBalance >= 0 ? 'text-success' : 'text-danger'" [title]="'Partida (' + (flow.initialBalance | number:'1.2-2') + ') + Resultado do mês'">
+                    Saldo Final (c/ Partida): R$ {{ flow.finalBalance | number:'1.2-2' }}
+                  </span>
+                </div>
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
   </div>
 </div>
+
+<!-- Shared Transaction Row Cells Template -->
+<ng-template #transactionCells let-t="t">
+  <td>
+    <span *ngIf="t.isTransfer || t.transferGroupId" class="badge bg-info-subtle text-info border border-info-subtle">
+      <i class="bi bi-arrow-left-right me-1"></i>Transferência
+    </span>
+    <span *ngIf="!(t.isTransfer || t.transferGroupId)" class="badge" [ngClass]="{
+      'badge-income': t.type === 1,
+      'badge-fixed': t.type === 2,
+      'badge-daily': t.type === 3
+    }">
+      {{ t.type === 1 ? 'Entrada' : (t.type === 2 ? 'Saída Fixa' : 'Gasto Diário') }}
+    </span>
+  </td>
+  <td>
+    <span *ngIf="t.isTransfer || t.transferGroupId" class="badge rounded-pill bg-info-subtle text-info border border-info-subtle px-2 py-1">
+      Entre Contas
+    </span>
+    <span *ngIf="!(t.isTransfer || t.transferGroupId)" class="badge rounded-pill text-white px-2 py-1" [style.background-color]="t.categoryColor">
+      {{ t.categoryName }}
+    </span>
+  </td>
+  <td>
+    <div class="fw-semibold text-dark">
+      {{ t.description }}
+      <i *ngIf="t.isRecurring || t.recurrenceGroupId" class="bi bi-arrow-repeat text-primary ms-1" title="Lançamento Recorrente Mensal"></i>
+      <span *ngIf="t.accountName" class="badge bg-light text-muted border py-0 px-1 ms-1" style="font-size: 0.65rem;">
+        <i class="bi bi-wallet2 me-1" [style.color]="t.accountColor || '#10B981'"></i>{{ t.accountName }}
+      </span>
+      <span *ngIf="(t.isTransfer || t.transferGroupId) && t.transferCounterpartAccountName" class="badge bg-info-subtle text-info border border-info-subtle py-0 px-1 ms-1" style="font-size: 0.65rem;">
+        {{ t.type === 1 ? '← ' + t.transferCounterpartAccountName : '→ ' + t.transferCounterpartAccountName }}
+      </span>
+    </div>
+    <div *ngIf="t.notes" class="text-muted" style="font-size: 0.72rem;">
+      <i class="bi bi-info-circle me-1"></i>{{ t.notes }}
+    </div>
+  </td>
+  <td class="small text-muted">
+    <span *ngIf="t.paymentMethod === 2" class="d-inline-flex flex-wrap align-items-center gap-1">
+      <i class="bi bi-credit-card-2-front text-primary"></i>
+      <span class="fw-semibold text-dark">{{ t.creditCardName || 'Cartão' }}</span>
+      <span *ngIf="t.installmentNumber && t.totalInstallments" class="badge bg-light text-secondary border">
+        {{ t.installmentNumber }}/{{ t.totalInstallments }}
+      </span>
+      <span *ngIf="t.invoiceMonth && t.invoiceYear" class="badge bg-light text-primary border" style="font-size: 0.68rem;">
+        Fatura {{ t.invoiceMonth }}/{{ t.invoiceYear }}
+      </span>
+    </span>
+    <span *ngIf="t.paymentMethod !== 2">{{ t.paymentMethodName }}</span>
+  </td>
+  <td>
+    <ng-container *ngIf="t.id > 0">
+      <span
+        class="badge cursor-pointer user-select-none d-inline-flex align-items-center gap-1 shadow-sm"
+        [ngClass]="t.status === 1 ? 'bg-success-subtle text-success border border-success-subtle' : (isOverdue(t.date, t.status) ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-secondary-subtle text-secondary border border-secondary-subtle')"
+        (click)="onToggleStatus(t, $event)"
+        [title]="t.status === 1 ? 'Compensado (Clique para alternar para Previsto)' : (isOverdue(t.date, t.status) ? 'Atrasado! (Clique para compensar)' : 'Previsto (Clique para alternar para Compensado)')"
+      >
+        <i class="bi" [ngClass]="t.status === 1 ? 'bi-check-circle-fill' : (isOverdue(t.date, t.status) ? 'bi-exclamation-triangle-fill' : 'bi-clock-history')"></i>
+        <span>{{ t.status === 1 ? 'Compensado' : (isOverdue(t.date, t.status) ? 'Atrasado' : 'Previsto') }}</span>
+      </span>
+    </ng-container>
+    <ng-container *ngIf="t.id <= 0">
+      <span
+        class="badge d-inline-flex align-items-center gap-1"
+        [ngClass]="isOverdue(t.date, t.status) ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-secondary-subtle text-secondary border border-secondary-subtle'"
+      >
+        <i class="bi" [ngClass]="isOverdue(t.date, t.status) ? 'bi-exclamation-triangle-fill' : 'bi-clock-history'"></i>
+        <span>{{ isOverdue(t.date, t.status) ? 'Fatura Atrasada' : 'Previsto' }}</span>
+      </span>
+    </ng-container>
+  </td>
+  <td class="mono-num fw-bold text-end" [ngClass]="t.type === 1 ? 'text-success' : 'text-danger'">
+    {{ t.type === 1 ? '+' : '-' }} R$ {{ t.amount | number:'1.2-2' }}
+  </td>
+  <td class="text-end">
+    <ng-container *ngIf="t.id > 0">
+      <button
+        class="btn btn-link btn-sm p-1"
+        [ngClass]="t.status === 1 ? 'text-success' : (isOverdue(t.date, t.status) ? 'text-danger' : 'text-secondary')"
+        (click)="onToggleStatus(t, $event)"
+        [title]="t.status === 1 ? 'Compensado (Clique para marcar como Previsto)' : (isOverdue(t.date, t.status) ? 'Atrasado! (Clique para marcar como Compensado)' : 'Previsto (Clique para marcar como Compensado)')"
+      >
+        <i class="bi fs-5" [ngClass]="t.status === 1 ? 'bi-check-circle-fill' : (isOverdue(t.date, t.status) ? 'bi-exclamation-circle' : 'bi-circle')"></i>
+      </button>
+      <button class="btn btn-link btn-sm text-secondary p-1" (click)="onEdit(t, $event)" title="Editar Lançamento">
+        <i class="bi bi-pencil fs-6"></i>
+      </button>
+      <button class="btn btn-link btn-sm text-danger p-1" (click)="onDelete(t, $event)" title="Excluir Lançamento">
+        <i class="bi bi-trash fs-6"></i>
+      </button>
+    </ng-container>
+    <ng-container *ngIf="t.id < 0">
+      <a [routerLink]="['/cartoes']" [queryParams]="{ cardId: t.creditCardId, year: t.year, month: t.month }" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2" style="font-size: 0.72rem;">
+        Ver Fatura
+      </a>
+    </ng-container>
+  </td>
+</ng-template>

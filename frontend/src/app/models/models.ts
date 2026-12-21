@@ -136,6 +136,7 @@ export interface PayInvoiceRequest {
   paymentMethod: PaymentMethod;
   paymentDate?: string;
   amount?: number;
+  accountId?: number;
 }
 
 export interface Transaction {
@@ -169,7 +170,28 @@ export interface Transaction {
   isInvoicePayment?: boolean;
   recurrenceGroupId?: string;
   isRecurring?: boolean;
+  transferGroupId?: string;
+  isTransfer?: boolean;
+  transferCounterpartAccountId?: number;
+  transferCounterpartAccountName?: string;
   createdAt: string;
+}
+
+export interface AccountTransferRequest {
+  sourceAccountId: number;
+  destinationAccountId: number;
+  amount: number;
+  date: string;
+  description?: string;
+  status: TransactionStatus;
+  paymentMethod: PaymentMethod;
+  notes?: string;
+}
+
+export interface AccountTransferResponse {
+  transferGroupId: string;
+  outgoingTransaction: Transaction;
+  incomingTransaction: Transaction;
 }
 
 export interface TransactionCreateUpdate {
@@ -401,4 +423,85 @@ export interface AdvisorAnalysis {
   debtActions: DebtRecommendation[];
   goalActions: GoalRecommendation[];
   smartTips: string[];
+}
+
+// --- Nubank CSV Import & Consolidation ---
+export interface NubankCsvRowPreview {
+  index: number;
+  rawDate: string;
+  date: string;
+  rawTitle: string;
+  title: string;
+  rawAmount: string;
+  amount: number;
+  installmentNumber?: number;
+  totalInstallments?: number;
+  invoiceMonth: number;
+  invoiceYear: number;
+  invoicePeriodName: string;
+  suggestedCategoryId?: number;
+  suggestedCategoryName?: string;
+  suggestedCategoryColor?: string;
+  suggestedCategoryIcon?: string;
+  suggestedType: TransactionType;
+  reconciliationStatus: 'New' | 'MatchPrevisto' | 'AlreadyExists' | 'IgnoredSpecial' | string;
+  statusBadgeLabel: string;
+  statusBadgeColor: string;
+  matchedTransactionId?: number;
+  matchedTransactionDescription?: string;
+  matchedTransactionAmount?: number;
+  matchedTransactionDate?: string;
+  matchedTransactionStatus?: TransactionStatus;
+  isSelected: boolean;
+  action?: 'Create' | 'UpdatePrevisto' | 'UpdateExisting' | 'Skip' | string;
+  matchReason?: string;
+  specialTag?: string;
+  notes?: string;
+}
+
+export interface NubankCsvPreviewResponse {
+  creditCardId: number;
+  creditCardName: string;
+  creditCardColor: string;
+  accountId?: number;
+  accountName?: string;
+  totalRows: number;
+  newCount: number;
+  matchPrevistoCount: number;
+  alreadyExistsCount: number;
+  ignoredSpecialCount: number;
+  totalInvoiceAmount: number;
+  totalSelectedAmount: number;
+  rows: NubankCsvRowPreview[];
+}
+
+export interface NubankConsolidateRow {
+  date: string;
+  description: string;
+  amount: number;
+  categoryId?: number;
+  type: TransactionType;
+  installmentNumber?: number;
+  totalInstallments?: number;
+  invoiceMonth?: number;
+  invoiceYear?: number;
+  action: 'Create' | 'UpdatePrevisto' | 'Skip' | string;
+  matchedTransactionId?: number;
+  notes?: string;
+}
+
+export interface NubankConsolidateRequest {
+  creditCardId: number;
+  accountId?: number;
+  rows: NubankConsolidateRow[];
+}
+
+export interface NubankConsolidateResponse {
+  success: boolean;
+  createdCount: number;
+  updatedCount: number;
+  skippedCount: number;
+  totalProcessed: number;
+  totalAmountConsolidated: number;
+  message: string;
 }
