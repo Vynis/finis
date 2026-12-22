@@ -63,6 +63,21 @@ export interface AuthResponse {
   user: User;
 }
 
+export interface ForgotPasswordRequest {
+  email: string;
+}
+
+export interface ResetPasswordRequest {
+  email: string;
+  token: string;
+  password: string;
+}
+
+export interface ResetPasswordResponse {
+  message: string;
+  token?: string;
+}
+
 export interface Category {
   id: number;
   name: string;

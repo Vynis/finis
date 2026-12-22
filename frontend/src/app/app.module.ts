@@ -8,6 +8,7 @@ import { AppComponent } from './app.component';
 import { NavbarComponent } from './components/navbar/navbar.component';
 import { LoginComponent } from './components/login/login.component';
 import { RegisterComponent } from './components/register/register.component';
+import { ForgotPasswordComponent } from './components/forgot-password/forgot-password.component';
 import { DashboardComponent } from './components/dashboard/dashboard.component';
 import { MonthlyFlowComponent } from './components/monthly-flow/monthly-flow.component';
 import { EconomyReportComponent } from './components/economy-report/economy-report.component';
@@ -26,6 +27,7 @@ import { JwtInterceptor } from './services/jwt.interceptor';
     NavbarComponent,
     LoginComponent,
     RegisterComponent,
+    ForgotPasswordComponent,
     DashboardComponent,
     MonthlyFlowComponent,
     EconomyReportComponent,

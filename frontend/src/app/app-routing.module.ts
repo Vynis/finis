@@ -2,6 +2,7 @@ import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
 import { LoginComponent } from './components/login/login.component';
 import { RegisterComponent } from './components/register/register.component';
+import { ForgotPasswordComponent } from './components/forgot-password/forgot-password.component';
 import { DashboardComponent } from './components/dashboard/dashboard.component';
 import { MonthlyFlowComponent } from './components/monthly-flow/monthly-flow.component';
 import { EconomyReportComponent } from './components/economy-report/economy-report.component';
@@ -14,6 +15,7 @@ import { AuthGuard } from './services/auth.guard';
 const routes: Routes = [
   { path: 'login', component: LoginComponent },
   { path: 'register', component: RegisterComponent },
+  { path: 'esqueceu-senha', component: ForgotPasswordComponent },
   { path: 'dashboard', component: DashboardComponent, canActivate: [AuthGuard] },
   { path: 'termometro', component: MonthlyFlowComponent, canActivate: [AuthGuard] },
   { path: 'economia', component: EconomyReportComponent, canActivate: [AuthGuard] },
