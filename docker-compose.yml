@@ -17,8 +17,8 @@ services:
       DB_PORT: 3306
       DB_NAME: finis_db
       DB_USER: root
-      DB_PASSWORD: @vs130986
-      ConnectionStrings__DefaultConnection: Server=${DB_HOST:-host.docker.internal};Port=${DB_PORT:-3306};Database=${DB_NAME:-finis_db};User=${DB_USER:-root};Password=${DB_PASSWORD:-@vs130986};CharSet=utf8mb4;
+      DB_PASSWORD: "@vs130986"
+      ConnectionStrings__DefaultConnection: "Server=${DB_HOST:-host.docker.internal};Port=${DB_PORT:-3306};Database=${DB_NAME:-finis_db};User=${DB_USER:-root};Password=${DB_PASSWORD:-@vs130986};CharSet=utf8mb4;"
       Jwt__Key: FinisSecureSuperSecretKey2026!FinisFinancialCashflowTermometroLongSecretKey
       Jwt__Issuer: FinisApi
       Jwt__Audience: FinisApp
