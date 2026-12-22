@@ -84,7 +84,7 @@ public static class DbInitializer
                 {
                     using var cmd = conn.CreateCommand();
                     cmd.CommandText = @"
-                        CREATE TABLE `CreditCards` (
+                        CREATE TABLE `creditcards` (
                         `Id` int NOT NULL AUTO_INCREMENT,
                         `UserId` int NOT NULL,
                         `Name` varchar(100) CHARACTER SET utf8mb4 NOT NULL,
@@ -96,7 +96,7 @@ public static class DbInitializer
                         `IsActive` tinyint(1) NOT NULL DEFAULT 1,
                         `CreatedAt` datetime(6) NOT NULL,
                         CONSTRAINT `PK_CreditCards` PRIMARY KEY (`Id`),
-                        CONSTRAINT `FK_CreditCards_Users_UserId` FOREIGN KEY (`UserId`) REFERENCES `Users` (`Id`) ON DELETE CASCADE
+                        CONSTRAINT `FK_CreditCards_Users_UserId` FOREIGN KEY (`UserId`) REFERENCES `users` (`Id`) ON DELETE CASCADE
                     ) CHARACTER SET=utf8mb4;";
                     await cmd.ExecuteNonQueryAsync();
                 }
@@ -111,7 +111,7 @@ public static class DbInitializer
                 {
                     using var cmd = conn.CreateCommand();
                     cmd.CommandText = @"
-                    CREATE TABLE IF NOT EXISTS `Accounts` (
+                    CREATE TABLE IF NOT EXISTS `accounts` (
                         `Id` int NOT NULL AUTO_INCREMENT,
                         `UserId` int NOT NULL,
                         `Name` varchar(100) CHARACTER SET utf8mb4 NOT NULL,
@@ -122,7 +122,7 @@ public static class DbInitializer
                         `IsActive` tinyint(1) NOT NULL DEFAULT 1,
                         `CreatedAt` datetime(6) NOT NULL,
                         CONSTRAINT `PK_Accounts` PRIMARY KEY (`Id`),
-                        CONSTRAINT `FK_Accounts_Users_UserId` FOREIGN KEY (`UserId`) REFERENCES `Users` (`Id`) ON DELETE CASCADE
+                        CONSTRAINT `FK_Accounts_Users_UserId` FOREIGN KEY (`UserId`) REFERENCES `users` (`Id`) ON DELETE CASCADE
                     ) CHARACTER SET=utf8mb4;";
                     await cmd.ExecuteNonQueryAsync();
                 }
@@ -152,7 +152,7 @@ public static class DbInitializer
                         `IsCompleted` tinyint(1) NOT NULL DEFAULT 0,
                         `CreatedAt` datetime(6) NOT NULL,
                         CONSTRAINT `PK_Goals` PRIMARY KEY (`Id`),
-                        CONSTRAINT `FK_Goals_Users_UserId` FOREIGN KEY (`UserId`) REFERENCES `Users` (`Id`) ON DELETE CASCADE
+                        CONSTRAINT `FK_Goals_Users_UserId` FOREIGN KEY (`UserId`) REFERENCES `users` (`Id`) ON DELETE CASCADE
                     ) CHARACTER SET=utf8mb4;";
                     await cmd.ExecuteNonQueryAsync();
                 }
@@ -183,24 +183,24 @@ public static class DbInitializer
                         `IsSettled` tinyint(1) NOT NULL DEFAULT 0,
                         `CreatedAt` datetime(6) NOT NULL,
                         CONSTRAINT `PK_Debts` PRIMARY KEY (`Id`),
-                        CONSTRAINT `FK_Debts_Users_UserId` FOREIGN KEY (`UserId`) REFERENCES `Users` (`Id`) ON DELETE CASCADE
+                        CONSTRAINT `FK_Debts_Users_UserId` FOREIGN KEY (`UserId`) REFERENCES `users` (`Id`) ON DELETE CASCADE
                     ) CHARACTER SET=utf8mb4;";
                     await cmd.ExecuteNonQueryAsync();
                 }
             }
 
             // 2. Ensure new columns in Transactions table
-            await EnsureColumnAsync(conn, "Transactions", "CreditCardId", "int NULL");
-            await EnsureColumnAsync(conn, "Transactions", "InstallmentNumber", "int NULL");
-            await EnsureColumnAsync(conn, "Transactions", "TotalInstallments", "int NULL");
-            await EnsureColumnAsync(conn, "Transactions", "InvoiceMonth", "int NULL");
-            await EnsureColumnAsync(conn, "Transactions", "InvoiceYear", "int NULL");
-            await EnsureColumnAsync(conn, "Transactions", "IsInvoicePayment", "tinyint(1) NOT NULL DEFAULT 0");
-            await EnsureColumnAsync(conn, "Transactions", "RecurrenceGroupId", "varchar(50) NULL");
-            await EnsureColumnAsync(conn, "Transactions", "AccountId", "int NULL");
+            await EnsureColumnAsync(conn, "transactions", "CreditCardId", "int NULL");
+            await EnsureColumnAsync(conn, "transactions", "InstallmentNumber", "int NULL");
+            await EnsureColumnAsync(conn, "transactions", "TotalInstallments", "int NULL");
+            await EnsureColumnAsync(conn, "transactions", "InvoiceMonth", "int NULL");
+            await EnsureColumnAsync(conn, "transactions", "InvoiceYear", "int NULL");
+            await EnsureColumnAsync(conn, "transactions", "IsInvoicePayment", "tinyint(1) NOT NULL DEFAULT 0");
+            await EnsureColumnAsync(conn, "transactions", "RecurrenceGroupId", "varchar(50) NULL");
+            await EnsureColumnAsync(conn, "transactions", "AccountId", "int NULL");
 
             // 2.1 Ensure new columns in CreditCards table
-            await EnsureColumnAsync(conn, "CreditCards", "AccountId", "int NULL");
+            await EnsureColumnAsync(conn, "creditcards", "AccountId", "int NULL");
 
             // 3. Ensure Index & Foreign keys
             using (var cmd = conn.CreateCommand())
@@ -215,7 +215,7 @@ public static class DbInitializer
                 if (fkCount == 0)
                 {
                     using var addFkCmd = conn.CreateCommand();
-                    addFkCmd.CommandText = "ALTER TABLE `Transactions` ADD CONSTRAINT `FK_Transactions_CreditCards_CreditCardId` FOREIGN KEY (`CreditCardId`) REFERENCES `CreditCards` (`Id`) ON DELETE SET NULL;";
+                    addFkCmd.CommandText = "ALTER TABLE `transactions` ADD CONSTRAINT `FK_Transactions_CreditCards_CreditCardId` FOREIGN KEY (`CreditCardId`) REFERENCES `creditcards` (`Id`) ON DELETE SET NULL;";
                     try { await addFkCmd.ExecuteNonQueryAsync(); } catch { }
                 }
             }
@@ -232,7 +232,7 @@ public static class DbInitializer
                 if (fkCount == 0)
                 {
                     using var addFkCmd = conn.CreateCommand();
-                    addFkCmd.CommandText = "ALTER TABLE `Transactions` ADD CONSTRAINT `FK_Transactions_Accounts_AccountId` FOREIGN KEY (`AccountId`) REFERENCES `Accounts` (`Id`) ON DELETE SET NULL;";
+                    addFkCmd.CommandText = "ALTER TABLE `transactions` ADD CONSTRAINT `FK_Transactions_Accounts_AccountId` FOREIGN KEY (`AccountId`) REFERENCES `accounts` (`Id`) ON DELETE SET NULL;";
                     try { await addFkCmd.ExecuteNonQueryAsync(); } catch { }
                 }
             }
@@ -249,7 +249,7 @@ public static class DbInitializer
                 if (fkCount == 0)
                 {
                     using var addFkCmd = conn.CreateCommand();
-                    addFkCmd.CommandText = "ALTER TABLE `CreditCards` ADD CONSTRAINT `FK_CreditCards_Accounts_AccountId` FOREIGN KEY (`AccountId`) REFERENCES `Accounts` (`Id`) ON DELETE SET NULL;";
+                    addFkCmd.CommandText = "ALTER TABLE `creditcards` ADD CONSTRAINT `FK_CreditCards_Accounts_AccountId` FOREIGN KEY (`AccountId`) REFERENCES `accounts` (`Id`) ON DELETE SET NULL;";
                     try { await addFkCmd.ExecuteNonQueryAsync(); } catch { }
                 }
             }
@@ -258,10 +258,10 @@ public static class DbInitializer
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText = @"
-                    INSERT INTO `Accounts` (`UserId`, `Name`, `Type`, `InitialBalance`, `ColorHex`, `Icon`, `IsActive`, `CreatedAt`)
+                    INSERT INTO `accounts` (`UserId`, `Name`, `Type`, `InitialBalance`, `ColorHex`, `Icon`, `IsActive`, `CreatedAt`)
                     SELECT u.`Id`, 'Conta Pessoal', 1, u.`InitialBalance`, '#10B981', 'person', 1, NOW()
-                    FROM `Users` u
-                    WHERE NOT EXISTS (SELECT 1 FROM `Accounts` a WHERE a.`UserId` = u.`Id`);";
+                    FROM `users` u
+                    WHERE NOT EXISTS (SELECT 1 FROM `accounts` a WHERE a.`UserId` = u.`Id`);";
                 await cmd.ExecuteNonQueryAsync();
             }
 
@@ -269,10 +269,10 @@ public static class DbInitializer
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText = @"
-                    UPDATE `Transactions` t
+                    UPDATE `transactions` t
                     JOIN (
                         SELECT `UserId`, MIN(`Id`) AS `MinAccountId`
-                        FROM `Accounts`
+                        FROM `accounts`
                         GROUP BY `UserId`
                     ) a ON a.`UserId` = t.`UserId`
                     SET t.`AccountId` = a.`MinAccountId`
@@ -283,10 +283,10 @@ public static class DbInitializer
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText = @"
-                    UPDATE `CreditCards` c
+                    UPDATE `creditcards` c
                     JOIN (
                         SELECT `UserId`, MIN(`Id`) AS `MinAccountId`
-                        FROM `Accounts`
+                        FROM `accounts`
                         GROUP BY `UserId`
                     ) a ON a.`UserId` = c.`UserId`
                     SET c.`AccountId` = a.`MinAccountId`
