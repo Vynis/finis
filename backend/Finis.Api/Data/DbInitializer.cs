@@ -76,10 +76,15 @@ public static class DbInitializer
         try
         {
             // 1. Create CreditCards table if it does not exist
-            using (var cmd = conn.CreateCommand())
+            using (var checkCmd = conn.CreateCommand())
             {
-                cmd.CommandText = @"
-                    CREATE TABLE IF NOT EXISTS `CreditCards` (
+                checkCmd.CommandText = "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'creditcards'";
+                var exists = Convert.ToInt32(await checkCmd.ExecuteScalarAsync()) > 0;
+                if (!exists)
+                {
+                    using var cmd = conn.CreateCommand();
+                    cmd.CommandText = @"
+                        CREATE TABLE `CreditCards` (
                         `Id` int NOT NULL AUTO_INCREMENT,
                         `UserId` int NOT NULL,
                         `Name` varchar(100) CHARACTER SET utf8mb4 NOT NULL,
@@ -93,13 +98,19 @@ public static class DbInitializer
                         CONSTRAINT `PK_CreditCards` PRIMARY KEY (`Id`),
                         CONSTRAINT `FK_CreditCards_Users_UserId` FOREIGN KEY (`UserId`) REFERENCES `Users` (`Id`) ON DELETE CASCADE
                     ) CHARACTER SET=utf8mb4;";
-                await cmd.ExecuteNonQueryAsync();
+                    await cmd.ExecuteNonQueryAsync();
+                }
             }
 
             // 1.1 Create Accounts table if it does not exist
-            using (var cmd = conn.CreateCommand())
+            using (var checkCmd = conn.CreateCommand())
             {
-                cmd.CommandText = @"
+                checkCmd.CommandText = "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'accounts'";
+                var exists = Convert.ToInt32(await checkCmd.ExecuteScalarAsync()) > 0;
+                if (!exists)
+                {
+                    using var cmd = conn.CreateCommand();
+                    cmd.CommandText = @"
                     CREATE TABLE IF NOT EXISTS `Accounts` (
                         `Id` int NOT NULL AUTO_INCREMENT,
                         `UserId` int NOT NULL,
@@ -113,13 +124,19 @@ public static class DbInitializer
                         CONSTRAINT `PK_Accounts` PRIMARY KEY (`Id`),
                         CONSTRAINT `FK_Accounts_Users_UserId` FOREIGN KEY (`UserId`) REFERENCES `Users` (`Id`) ON DELETE CASCADE
                     ) CHARACTER SET=utf8mb4;";
-                await cmd.ExecuteNonQueryAsync();
+                    await cmd.ExecuteNonQueryAsync();
+                }
             }
 
             // 1.2 Create Goals table if it does not exist
-            using (var cmd = conn.CreateCommand())
+            using (var checkCmd = conn.CreateCommand())
             {
-                cmd.CommandText = @"
+                checkCmd.CommandText = "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'goals'";
+                var exists = Convert.ToInt32(await checkCmd.ExecuteScalarAsync()) > 0;
+                if (!exists)
+                {
+                    using var cmd = conn.CreateCommand();
+                    cmd.CommandText = @"
                     CREATE TABLE IF NOT EXISTS `Goals` (
                         `Id` int NOT NULL AUTO_INCREMENT,
                         `UserId` int NOT NULL,
@@ -137,13 +154,19 @@ public static class DbInitializer
                         CONSTRAINT `PK_Goals` PRIMARY KEY (`Id`),
                         CONSTRAINT `FK_Goals_Users_UserId` FOREIGN KEY (`UserId`) REFERENCES `Users` (`Id`) ON DELETE CASCADE
                     ) CHARACTER SET=utf8mb4;";
-                await cmd.ExecuteNonQueryAsync();
+                    await cmd.ExecuteNonQueryAsync();
+                }
             }
 
             // 1.3 Create Debts table if it does not exist
-            using (var cmd = conn.CreateCommand())
+            using (var checkCmd = conn.CreateCommand())
             {
-                cmd.CommandText = @"
+                checkCmd.CommandText = "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'debts'";
+                var exists = Convert.ToInt32(await checkCmd.ExecuteScalarAsync()) > 0;
+                if (!exists)
+                {
+                    using var cmd = conn.CreateCommand();
+                    cmd.CommandText = @"
                     CREATE TABLE IF NOT EXISTS `Debts` (
                         `Id` int NOT NULL AUTO_INCREMENT,
                         `UserId` int NOT NULL,
@@ -162,7 +185,8 @@ public static class DbInitializer
                         CONSTRAINT `PK_Debts` PRIMARY KEY (`Id`),
                         CONSTRAINT `FK_Debts_Users_UserId` FOREIGN KEY (`UserId`) REFERENCES `Users` (`Id`) ON DELETE CASCADE
                     ) CHARACTER SET=utf8mb4;";
-                await cmd.ExecuteNonQueryAsync();
+                    await cmd.ExecuteNonQueryAsync();
+                }
             }
 
             // 2. Ensure new columns in Transactions table
