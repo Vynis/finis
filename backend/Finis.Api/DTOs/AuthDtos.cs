@@ -49,3 +49,24 @@ public class UpdateBalanceRequestDto
     [Required]
     public decimal InitialBalance { get; set; }
 }
+
+public class ForgotPasswordRequestDto
+{
+    [Required(ErrorMessage = "O e-mail é obrigatório.")]
+    [EmailAddress(ErrorMessage = "E-mail em formato inválido.")]
+    public string Email { get; set; } = string.Empty;
+}
+
+public class ResetPasswordRequestDto
+{
+    [Required(ErrorMessage = "O e-mail é obrigatório.")]
+    [EmailAddress(ErrorMessage = "E-mail em formato inválido.")]
+    public string Email { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "O token é obrigatório.")]
+    public string Token { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "A nova senha é obrigatória.")]
+    [StringLength(100, ErrorMessage = "A senha deve ter pelo menos 6 caracteres.", MinimumLength = 6)]
+    public string Password { get; set; } = string.Empty;
+}

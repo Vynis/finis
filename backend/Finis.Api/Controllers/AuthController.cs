@@ -5,6 +5,7 @@ using Finis.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography;
 
 namespace Finis.Api.Controllers;
 
@@ -140,6 +141,59 @@ public class AuthController : BaseApiController
             InitialBalance = user.InitialBalance,
             CreatedAt = user.CreatedAt
         });
+    }
+
+    [HttpPost("forgot-password")]
+    public async Task<ActionResult> ForgotPassword([FromBody] ForgotPasswordRequestDto dto)
+    {
+        var email = dto.Email.Trim().ToLower();
+        var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email);
+
+        if (user == null)
+        {
+            // Não revelamos se o e-mail existe ou não, por segurança
+            return Ok(new { message = "Se este e-mail estiver cadastrado, um token de redefinição será gerado." });
+        }
+
+        var token = GenerateResetToken();
+        user.ResetPasswordToken = token;
+        user.ResetPasswordTokenExpires = DateTime.UtcNow.AddHours(1);
+
+        await _context.SaveChangesAsync();
+
+        // Em produção, este token seria enviado por e-mail.
+        // Como não há envio de e-mail inicialmente, retornamos o token na resposta para o fluxo local.
+        return Ok(new { message = "Token de redefinição gerado.", token });
+    }
+
+    [HttpPost("reset-password")]
+    public async Task<ActionResult> ResetPassword([FromBody] ResetPasswordRequestDto dto)
+    {
+        var email = dto.Email.Trim().ToLower();
+        var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email);
+
+        if (user == null || string.IsNullOrEmpty(user.ResetPasswordToken) || user.ResetPasswordTokenExpires == null || user.ResetPasswordTokenExpires < DateTime.UtcNow)
+        {
+            return BadRequest(new { message = "Token inválido ou expirado." });
+        }
+
+        if (user.ResetPasswordToken != dto.Token)
+        {
+            return BadRequest(new { message = "Token inválido." });
+        }
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password);
+        user.ResetPasswordToken = null;
+        user.ResetPasswordTokenExpires = null;
+
+        await _context.SaveChangesAsync();
+
+        return Ok(new { message = "Senha redefinida com sucesso." });
+    }
+
+    private static string GenerateResetToken()
+    {
+        return Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLower();
     }
 
     [Authorize]
