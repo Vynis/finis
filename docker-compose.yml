@@ -40,6 +40,8 @@ services:
       - "${FRONTEND_PORT:-4201}:80"
     depends_on:
       - backend
+    networks:
+      - rede-site
 
 networks:
   rede-site:
