@@ -24,6 +24,7 @@ public class FinisDbContext : DbContext
         // User
         modelBuilder.Entity<User>(entity =>
         {
+            entity.ToTable("users");
             entity.HasKey(u => u.Id);
             entity.HasIndex(u => u.Email).IsUnique();
             entity.Property(u => u.Name).HasMaxLength(150).IsRequired();
@@ -34,6 +35,7 @@ public class FinisDbContext : DbContext
         // Account
         modelBuilder.Entity<Account>(entity =>
         {
+            entity.ToTable("accounts");
             entity.HasKey(a => a.Id);
             entity.Property(a => a.Name).HasMaxLength(100).IsRequired();
             entity.Property(a => a.InitialBalance).HasPrecision(18, 2);
@@ -49,6 +51,7 @@ public class FinisDbContext : DbContext
         // Category
         modelBuilder.Entity<Category>(entity =>
         {
+            entity.ToTable("categories");
             entity.HasKey(c => c.Id);
             entity.Property(c => c.Name).HasMaxLength(100).IsRequired();
             entity.Property(c => c.ColorHex).HasMaxLength(20);
@@ -63,6 +66,7 @@ public class FinisDbContext : DbContext
         // CreditCard
         modelBuilder.Entity<CreditCard>(entity =>
         {
+            entity.ToTable("creditcards");
             entity.HasKey(card => card.Id);
             entity.Property(card => card.Name).HasMaxLength(100).IsRequired();
             entity.Property(card => card.Limit).HasPrecision(18, 2).IsRequired();
@@ -83,6 +87,7 @@ public class FinisDbContext : DbContext
         // Transaction
         modelBuilder.Entity<Transaction>(entity =>
         {
+            entity.ToTable("transactions");
             entity.HasKey(t => t.Id);
             entity.Property(t => t.Amount).HasPrecision(18, 2).IsRequired();
             entity.Property(t => t.Description).HasMaxLength(200).IsRequired();
@@ -120,6 +125,7 @@ public class FinisDbContext : DbContext
         // Goal
         modelBuilder.Entity<Goal>(entity =>
         {
+            entity.ToTable("goals");
             entity.HasKey(g => g.Id);
             entity.Property(g => g.Name).HasMaxLength(100).IsRequired();
             entity.Property(g => g.TargetAmount).HasPrecision(18, 2).IsRequired();
@@ -142,6 +148,7 @@ public class FinisDbContext : DbContext
         // Debt
         modelBuilder.Entity<Debt>(entity =>
         {
+            entity.ToTable("debts");
             entity.HasKey(d => d.Id);
             entity.Property(d => d.Name).HasMaxLength(100).IsRequired();
             entity.Property(d => d.Creditor).HasMaxLength(100);
